@@ -2,12 +2,44 @@ package agentmgr
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
+
+func TestInstallRefreshesPackageLauncherArgs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":"1.0.0","agents":[{"id":"gemini","version":"2.0.0",
+			"distribution":{"npx":{"package":"@google/gemini-cli@2.0.0","args":["--acp"]}}}]}`))
+	}))
+	t.Cleanup(server.Close)
+	installer, store, _, _ := newTestInstaller(t, server.URL)
+	old := agentcfg.Entry{
+		Config: agentcfg.Config{Command: "npx", Args: []string{"-y", "@google/gemini-cli@1.0.0", "--acp"}},
+	}
+	old.Override.AppendArgs = []string{"--operator-flag"}
+	if err := agentcfg.SaveEntry(store, "gemini", old); err != nil {
+		t.Fatal(err)
+	}
+	if err := installer.Install(context.Background(), "gemini"); err != nil {
+		t.Fatal(err)
+	}
+	current, err := agentcfg.LoadEntry(store, "gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if current.Config.Command != "npx" || !reflect.DeepEqual(current.Config.Args, []string{"-y", "@google/gemini-cli@2.0.0", "--acp"}) {
+		t.Fatalf("package launcher = %s %v", current.Config.Command, current.Config.Args)
+	}
+	if !reflect.DeepEqual(current.Override.AppendArgs, old.Override.AppendArgs) {
+		t.Fatalf("operator args changed: %v", current.Override.AppendArgs)
+	}
+}
 
 // TestResolveAnyDistributionKeepsBinaryPlatformArgs is the registry half of the
 // issue-8 contract: a binary distribution whose platform entry declares

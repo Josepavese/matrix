@@ -121,9 +121,8 @@ func (inst *Installer) RegistryClient() *RegistryClient {
 //
 // Running it against an agent that is already installed is also the repair: a
 // record whose launch arguments are empty receives the ones the index declares
-// today. Installation is the only operation that changes the registry record,
-// so a lost-argument record becomes a working one by re-installing it, and the
-// caller's explicit override (agent args set/append) is never touched.
+// today. Package distributions refresh their launcher and arguments together.
+// The caller's explicit override (agent args set/append) is preserved.
 func (inst *Installer) Install(ctx context.Context, agentID string) error {
 	existing, err := agentcfg.LoadEntry(inst.storage, agentID)
 	if err != nil {
@@ -147,7 +146,9 @@ func (inst *Installer) Install(ctx context.Context, agentID string) error {
 	}
 
 	// 4. Register in Vault
-	cfg.Args = repairedArgs(existing.Config.Args, resolved.Args)
+	if resolved.Type == "binary" && len(existing.Config.Args) > 0 {
+		cfg.Args = append([]string{}, existing.Config.Args...)
+	}
 	entry := agentcfg.Entry{Config: cfg, Override: existing.Override}
 	if err := agentcfg.SaveEntry(inst.storage, agentID, entry); err != nil {
 		return err
@@ -168,22 +169,6 @@ func (inst *Installer) Install(ctx context.Context, agentID string) error {
 		ArtifactVerification: verification,
 	}
 	return agentcfg.SaveMeta(inst.storage, agentID, meta)
-}
-
-// repairedArgs decides the launch arguments an install record carries.
-//
-// The registry declares them and the config keeps them, so a record whose
-// arguments are empty never filled them: it was written before the install path
-// carried the platform arguments, and re-installing is what repairs it. An
-// existing non-empty list wins, because it is what the index declared when that
-// installation ran; operator intent lives in the override layer, which this
-// leaves alone. Filling only an empty list is what keeps the repair idempotent:
-// a second install finds the arguments already there and adds nothing.
-func repairedArgs(existing, resolved []string) []string {
-	if len(existing) == 0 {
-		return append([]string{}, resolved...)
-	}
-	return append([]string{}, existing...)
 }
 
 func (inst *Installer) installResolved(ctx context.Context, agentID string, manifest *AgentManifest, resolved *ResolvedDist) (agentcfg.Config, *agentcfg.ArtifactVerification, error) {
