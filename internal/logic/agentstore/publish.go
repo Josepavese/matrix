@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,12 +53,9 @@ func (s *Store) PublishArchive(arch middleware.Archive, archivePath, digest stri
 		return Generation{}, err
 	}
 	g.Digest = digest
-	existing, found, err := s.lookupGeneration(digest)
-	if err != nil {
-		return Generation{}, err
-	}
-	if found {
-		return existing, requireSameGeneration(existing, g)
+	existing, err := s.MatchGeneration(g)
+	if !errors.Is(err, ErrGenerationMissing) {
+		return existing, err
 	}
 	return s.publishStaged(arch, archivePath, digest, g)
 }
@@ -115,22 +113,19 @@ func stageGeneration(staging, digest string, g *Generation) (Manifest, error) {
 	return manifest, nil
 }
 
-func (s *Store) lookupGeneration(digest string) (Generation, bool, error) {
-	data, err := os.ReadFile(s.generationPath(digest))
-	if os.IsNotExist(err) {
-		return Generation{}, false, nil
-	}
+// MatchGeneration reads and verifies the exact generation declared by the
+// caller. Only missing metadata returns ErrGenerationMissing.
+func (s *Store) MatchGeneration(expected Generation) (Generation, error) {
+	digest, err := validateDigest(expected.Digest)
 	if err != nil {
-		return Generation{}, false, fmt.Errorf("read generation %s: %w", digest, err)
+		return Generation{}, err
 	}
-	var existing Generation
-	if err := json.Unmarshal(data, &existing); err != nil {
-		return Generation{}, false, fmt.Errorf("decode generation %s: %w", digest, err)
+	expected.Digest = digest
+	existing, err := s.verifiedGeneration(digest)
+	if err != nil {
+		return Generation{}, err
 	}
-	if err := s.Verify(digest); err != nil {
-		return Generation{}, false, err
-	}
-	return existing, true, nil
+	return existing, requireSameGeneration(existing, expected)
 }
 
 func requireSameGeneration(existing, incoming Generation) error {
@@ -147,10 +142,13 @@ func requireSameGeneration(existing, incoming Generation) error {
 			changes = append(changes, fmt.Sprintf("%s (%q -> %q)", field[0], field[1], field[2]))
 		}
 	}
+	if !slices.Equal(existing.Args, incoming.Args) {
+		changes = append(changes, fmt.Sprintf("args (%q -> %q)", existing.Args, incoming.Args))
+	}
 	if len(changes) == 0 {
 		return nil
 	}
-	return fmt.Errorf("generation %s is immutable: republishing it would change %s", existing.Digest, strings.Join(changes, ", "))
+	return fmt.Errorf("generation %s is immutable: the requested declaration differs in %s", existing.Digest, strings.Join(changes, ", "))
 }
 
 func verifyArchiveDigest(archivePath, digest string) error {
@@ -159,7 +157,7 @@ func verifyArchiveDigest(archivePath, digest string) error {
 		return fmt.Errorf("hash artifact archive: %w", err)
 	}
 	if actual != digest {
-		return fmt.Errorf("artifact archive digest mismatch: expected %s, computed %s", digest, actual)
+		return fmt.Errorf("artifact archive sha256 mismatch: expected %s, computed %s", digest, actual)
 	}
 	return nil
 }

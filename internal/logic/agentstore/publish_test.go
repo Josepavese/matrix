@@ -172,7 +172,7 @@ func TestPublishArchiveRejectsDigestMismatch(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")
 	writeTestTarGz(t, archive, launcherEntries())
 	wrong := hexDigest("0")
-	if _, err := store.PublishArchive(testArchiver(), archive, wrong, sampleGeneration()); err == nil || !strings.Contains(err.Error(), "digest mismatch") {
+	if _, err := store.PublishArchive(testArchiver(), archive, wrong, sampleGeneration()); err == nil || !strings.Contains(err.Error(), "sha256 mismatch") {
 		t.Fatalf("expected a digest mismatch refusal: %v", err)
 	}
 	list, err := store.List()

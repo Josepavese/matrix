@@ -1,9 +1,9 @@
 # Matrix Zed ACP Compliance Notes
 
-Last reviewed: 2026-11-15 against stable ACP v1 schema `schema-v1.32.0` and the draft ACP v2 `schema-v2.0.0-alpha.16` preview.
+Last reviewed: 2026-11-28 against stable ACP v1 schema `schema-v1.35.0` and ACP v2 Preview `schema-v2.0.0-beta.4`.
 
 Matrix follows the Zed Agent Client Protocol documented at
-https://agentclientprotocol.com/protocol/overview. The exhaustive current
+https://agentclientprotocol.com/protocol/overview. The current
 method and feature inventory is
 [`protocol_coverage.md`](protocol_coverage.md).
 
@@ -22,7 +22,7 @@ retired credential payload or read a retired initialization alias.
 
 ## Stable coverage
 
-The ACP package and adapter cover every stable v1 method in both directions:
+The ACP package and adapter cover the stable v1 communication and session lifecycle surface:
 
 - initialization, agent-owned authentication, and capability-gated logout;
 - session new/load/resume/list/delete/close, prompt/cancel, mode and config
@@ -37,6 +37,9 @@ The ACP package and adapter cover every stable v1 method in both directions:
 - paginated session discovery and stable `additionalDirectories` handling;
 - the stable client system prompt on session creation and restoration, delivered
   only when the agent advertises it and with the advertised mode.
+
+V1 plan operations and child sessions are optional capabilities and remain
+unadvertised. Matrix projects baseline plan checklists and parent-session events.
 
 `session/set_config_option` is preferred when a session returns config options.
 `session/set_mode` remains a separate stable ACP operation and is used when a

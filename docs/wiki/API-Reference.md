@@ -187,6 +187,20 @@ its remote outcome cannot be safely inferred. Reservations remain in the Vault
 until explicitly removed as part of controlled data retention; Matrix never
 expires a key and silently starts duplicate work.
 
+Recover a reservation with `GET /v1/runs?channel_id=<url-encoded-channel>`,
+the original `Idempotency-Key` header, and the same authentication used for
+run submission. Preserve the exact submitted channel ID and send no request
+body. The lookup returns only the run ID or a machine-readable result:
+
+| Response | Meaning |
+| --- | --- |
+| `200 {"run_id":"run-…"}` | Durable run exists. Attach to its normal event or trace endpoint and resume the saved event cursor. |
+| `409 {"code":"acceptance_uncertain","run_id":"run-…"}` | Reservation exists without a durable run. Inspect provider state before taking action. |
+| `404 {"code":"reservation_not_found"}` | No reservation exists for that channel and key. |
+
+Responses carry `Cache-Control: no-store`. Lookup never writes a reservation,
+dispatches a prompt, or returns stored input or output.
+
 After a daemon restart, runs that were still active become
 `outcome_unknown` with stop reason `daemon_interrupted`. Matrix does not replay
 their prompts. Inspect the run and its provider session before deciding what

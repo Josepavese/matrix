@@ -181,7 +181,7 @@ func setupServer(router *mockSessionRouter, apiKey string, defaultAgent string) 
 
 func TestHandleRuns_MethodNotAllowed(t *testing.T) {
 	_, mux := setupServer(&mockSessionRouter{}, "", "")
-	req := newJSONRequest(http.MethodGet, RunPathV1, nil)
+	req := newJSONRequest(http.MethodDelete, RunPathV1, nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusMethodNotAllowed {

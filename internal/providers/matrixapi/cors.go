@@ -1,16 +1,18 @@
 package matrixapi
 
 import (
-	"github.com/Josepavese/matrix/internal/middleware"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/Josepavese/matrix/internal/middleware"
+	"github.com/Josepavese/matrix/internal/providers/runapi"
 )
 
 const (
 	corsAllowMethods = "GET, POST, OPTIONS"
-	corsAllowHeaders = "Content-Type, " + middleware.MatrixAPIKeyHeader + ", Authorization"
+	corsAllowHeaders = "Content-Type, " + middleware.MatrixAPIKeyHeader + ", Authorization, " + runapi.IdempotencyKeyHeader
 )
 
 // LocalCORSHandler allows browser clients served from local loopback origins to

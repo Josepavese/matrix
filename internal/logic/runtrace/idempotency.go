@@ -22,29 +22,24 @@ type idempotencyRecord struct {
 // dispatched. A reservation without a run is intentionally left ambiguous:
 // retrying must never create a second potentially mutating execution.
 func (s *Store) ReserveRunID(scope, key, digest, proposedID string) (string, bool, error) {
-	if s == nil || s.storage == nil {
+	if s == nil {
 		return "", false, fmt.Errorf("run trace storage not available")
 	}
 	s.idempotencyMu.Lock()
 	defer s.idempotencyMu.Unlock()
-	keyHash := sha256.Sum256([]byte(scope + "\x00" + key))
-	storageKey := fmt.Sprintf("%s%x", idempotencyKeyPrefix, keyHash)
-	data, err := s.storage.Get(storageKey)
+	storageKey := idempotencyStorageKey(scope, key)
+	previous, found, err := s.loadRunReservation(storageKey)
 	if err != nil {
 		return "", false, err
 	}
-	if len(data) != 0 {
-		var previous idempotencyRecord
-		if err := json.Unmarshal(data, &previous); err != nil {
-			return "", false, fmt.Errorf("invalid idempotency record: %w", err)
-		}
+	if found {
 		if previous.Digest != digest {
 			return previous.RunID, true, ErrIdempotencyConflict
 		}
 		return previous.RunID, true, nil
 	}
 	record := idempotencyRecord{RunID: proposedID, Digest: digest, CreatedAt: time.Now().UTC()}
-	data, err = json.Marshal(record)
+	data, err := json.Marshal(record)
 	if err != nil {
 		return "", false, err
 	}
@@ -52,4 +47,30 @@ func (s *Store) ReserveRunID(scope, key, digest, proposedID string) (string, boo
 		return "", false, err
 	}
 	return proposedID, false, nil
+}
+
+// LookupReservedRunID reads the same durable reservation used by submission.
+func (s *Store) LookupReservedRunID(scope, key string) (string, bool, error) {
+	record, found, err := s.loadRunReservation(idempotencyStorageKey(scope, key))
+	return record.RunID, found, err
+}
+
+func idempotencyStorageKey(scope, key string) string {
+	keyHash := sha256.Sum256([]byte(scope + "\x00" + key))
+	return fmt.Sprintf("%s%x", idempotencyKeyPrefix, keyHash)
+}
+
+func (s *Store) loadRunReservation(storageKey string) (idempotencyRecord, bool, error) {
+	if s == nil || s.storage == nil {
+		return idempotencyRecord{}, false, fmt.Errorf("run trace storage not available")
+	}
+	data, err := s.storage.Get(storageKey)
+	if err != nil || len(data) == 0 {
+		return idempotencyRecord{}, false, err
+	}
+	var record idempotencyRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return idempotencyRecord{}, false, fmt.Errorf("invalid idempotency record: %w", err)
+	}
+	return record, true, nil
 }

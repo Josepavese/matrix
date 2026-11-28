@@ -1,6 +1,9 @@
 package zedacp
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 type NewSessionRequest struct {
 	ClientTitle           string                 `json:"clientTitle,omitempty"`
@@ -36,13 +39,12 @@ func (c McpServerConfig) MarshalJSON() ([]byte, error) {
 		out["type"] = c.Type
 		out["url"] = c.URL
 		out["headers"] = nonNil(c.Headers)
-	default:
-		if c.Type != "" && c.Type != "stdio" {
-			out["type"] = c.Type
-		}
+	case "", "stdio":
 		out["command"] = c.Command
 		out["args"] = nonNil(c.Args)
 		out["env"] = nonNil(c.Env)
+	default:
+		return nil, fmt.Errorf("unsupported ACP MCP transport %q", c.Type)
 	}
 	return json.Marshal(out)
 }

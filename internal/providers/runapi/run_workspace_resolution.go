@@ -19,7 +19,12 @@ import (
 // HandleRuns accepts one run, resolves its workspace identity, publishes that
 // identity plus the planned session affinity, and only then dispatches.
 func (s *Server) HandleRuns(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		s.handleRunReservation(w, r)
+		return
+	}
 	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}

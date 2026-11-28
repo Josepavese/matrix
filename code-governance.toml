@@ -174,7 +174,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # failed run, so the completion verdict carries the denial failure code and the
 # shared structural rule explain reads. Measured 1794; file/function/branch
 # ceilings unchanged.
-"internal/logic/runtrace" = 1804
+# 2026-11-28: read the same durable run reservation from the submission and
+# recovery paths. Increase by the measured lookup delta.
+"internal/logic/runtrace" = 1811
 # 2026-11-14: the tool projection stops letting result-body words decide an
 # action. Protocol kind, declared tool identity and free-form text are now
 # separate evidence classes; a result update without a kind or identity stays
@@ -395,7 +397,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-10-25: explain states the denied-permission terminal failure with a
 # stable code and explains records stored before that rule, with explainRun
 # split into cohesive helpers under the branch budget. Measured 2808.
-"internal/providers/runapi" = 2818
+# 2026-11-28: authenticated read-only reservation lookup on the runs collection.
+# Increase by the measured HTTP contract delta.
+"internal/providers/runapi" = 2856
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -425,7 +429,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # records whether a v2 reply used the v2 parameter names, and adds the pin
 # parser and fail-closed conformance check. File/function/branch budgets remain
 # unrelaxed; measured 2579 production LOC.
-"pkg/zedacp" = 2579
+# 2026-11-28: ACP stable-wire validation of boolean setters and MCP transports.
+"pkg/zedacp" = 2587
 
 [file_overrides]
 "cmd/matrix/workspace.go" = 390

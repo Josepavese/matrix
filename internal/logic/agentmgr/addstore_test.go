@@ -2,8 +2,10 @@ package agentmgr
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -116,6 +118,32 @@ func TestPublishToStorePublishesVerifiedGeneration(t *testing.T) {
 	}
 	if gen.TreeManifestSHA256 == "" {
 		t.Fatal("a generation must carry the digest of its tree manifest")
+	}
+	layout := []string{storeRoot, filepath.Join(storeRoot, "blobs"), filepath.Join(storeRoot, "blobs", "sha256"), filepath.Join(storeRoot, "generations")}
+	if runtime.GOOS != "windows" {
+		for _, dir := range layout {
+			if err := os.Chmod(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	replayed, err := installer.PublishToStore(context.Background(), "opencode", storeRoot)
+	if err != nil || replayed.Digest != gen.Digest || !replayed.PublishedAt.Equal(gen.PublishedAt) {
+		t.Fatalf("publish replay changed the generation: %+v, %v", replayed, err)
+	}
+	if got := registry.downloads.Load(); got != 1 {
+		t.Fatalf("archive GET count = %d, want 1", got)
+	}
+	if runtime.GOOS != "windows" {
+		for _, dir := range layout {
+			info, err := os.Stat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o755 {
+				t.Fatalf("publish replay changed %s to %o", dir, info.Mode().Perm())
+			}
+		}
 	}
 	sealStore(t, storeRoot)
 	consumer, err := agentstore.OpenConsumer(storeRoot, home)
@@ -264,7 +292,7 @@ func TestInstallFromStoreRequiresHome(t *testing.T) {
 	}
 }
 
-func TestResolveStoreGenerationMatchesRegistryVersion(t *testing.T) {
+func TestResolveStoreGenerationMatchesRegistryDigest(t *testing.T) {
 	registry := startFakeRegistry(t, publishRealDigest)
 	installer, _, home, _ := newStoreInstaller(t, registry.registryURL())
 	storeRoot := t.TempDir()
@@ -280,6 +308,19 @@ func TestResolveStoreGenerationMatchesRegistryVersion(t *testing.T) {
 	}
 	if resolved.Digest != gen.Digest || resolved.Version != "9.9.9" || resolved.Platform != testPlatform {
 		t.Fatalf("resolved generation = %+v", resolved)
+	}
+	other := startFakeRegistryEntry(t, publishRealDigest, "./opencode", map[string]string{"opencode": "#!/bin/sh\nexit 0\n"})
+	installer.registry = NewRegistryClient(networkprovider.NewProvider(), other.registryURL())
+	installer.registry.goos, installer.registry.arch = "linux", "amd64"
+	_, err = installer.ResolveStoreGeneration(context.Background(), "opencode", storeRoot)
+	if !errors.Is(err, agentstore.ErrGenerationMissing) || !strings.Contains(err.Error(), other.digest) {
+		t.Fatalf("same version with a different missing digest: %v", err)
+	}
+	if other.downloads.Load() != 0 {
+		t.Fatal("resolution downloaded an archive")
+	}
+	if err := installer.InstallFromStore(context.Background(), "opencode", storeRoot, gen.Digest); err != nil {
+		t.Fatalf("explicit digest must still work with a different registry declaration: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, "agents", "opencode")); !os.IsNotExist(err) {
 		t.Fatalf("resolving a generation must not install anything, stat err = %v", err)

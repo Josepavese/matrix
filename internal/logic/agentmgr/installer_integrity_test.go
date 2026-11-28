@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
@@ -44,9 +45,10 @@ const (
 // loopback: the install path runs against real HTTP, a real download, a real
 // hash and a real extraction, without touching the public network.
 type fakeRegistry struct {
-	server   *httptest.Server
-	artifact []byte
-	digest   string
+	server    *httptest.Server
+	artifact  []byte
+	digest    string
+	downloads atomic.Int32
 }
 
 func startFakeRegistry(t *testing.T, publication digestPublication) *fakeRegistry {
@@ -106,6 +108,7 @@ func startFakeRegistryWithArgs(t *testing.T, publication digestPublication, cmd 
 		_ = json.NewEncoder(w).Encode(index)
 	})
 	mux.HandleFunc("/artifact.tar.gz", func(w http.ResponseWriter, _ *http.Request) {
+		registry.downloads.Add(1)
 		_, _ = w.Write(registry.artifact)
 	})
 

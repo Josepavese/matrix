@@ -43,7 +43,7 @@ func ProfileV1() Profile {
 			{ID: "intent.high_level", Category: "intent", Description: "Drive high-level orchestration intents such as continue, resume, review, triage, explain, and handoff.", Surfaces: []string{"http:/v1/intents", "http:/v1/modes", "chat:/continue", "chat:/resume", "chat:/review", "chat:/explain", "chat:/triage", "chat:/handoff"}},
 		},
 		Surfaces: []Surface{
-			{ID: "http:/v1/runs", Description: "Canonical Matrix communication run ingress.", Actions: []string{"sync", "async", "stream"}},
+			{ID: "http:/v1/runs", Description: "Submit a communication run or look up a durable reservation by channel and idempotency key.", Actions: []string{"sync", "async", "stream", "lookup_reservation"}},
 			{ID: "http:/v1/runs/{id}/trace", Description: "Versioned protocol-neutral communication run trace projection.", Actions: []string{"read"}},
 			{ID: "http:/v1/runs/{id}/events", Description: "Ordered run event read surface for live supervision and replayable observation.", Actions: []string{"read"}},
 			{ID: "http:/v1/runs/{id}/actions", Description: "Operational run control and live context surface.", Actions: []string{"cancel", "attach_context", "append_context"}},

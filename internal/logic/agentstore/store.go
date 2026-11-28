@@ -23,8 +23,8 @@ type Store struct {
 	readOnly bool
 }
 
-// OpenPublisher validates the root, creates the store layout with private
-// (0700) directories and returns a store that may publish and garbage-collect.
+// OpenPublisher validates the root and creates missing layout directories with
+// private permissions. Existing directories retain the operator's access policy.
 func OpenPublisher(root, palHome string) (*Store, error) {
 	resolved, err := ValidateRoot(root, palHome)
 	if err != nil {
@@ -98,9 +98,6 @@ func (s *Store) ensureLayout() error {
 	for _, dir := range append(s.layoutDirs(), s.tmpDir()) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("create agent store directory %s: %w", dir, err)
-		}
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return fmt.Errorf("protect agent store directory %s: %w", dir, err)
 		}
 	}
 	return nil

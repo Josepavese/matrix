@@ -1,27 +1,10 @@
 # Matrix Zed ACP Protocol Tracking
 
-Last checked: 2026-11-15.
+Last checked: 2026-11-28.
 
-The combined ACP/A2A feature matrix now lives in
+The combined ACP/A2A feature matrix and exact upstream revisions live in
 [`protocol_coverage.md`](protocol_coverage.md). This file records ACP-specific
 drift decisions.
-
-## Source snapshot
-
-- Stable ACP v1 schema: `schema-v1.32.0` (2026-11-14).
-- Protocol release: `v1.18.0` (the Rust crate version is separate from the wire
-  protocol version, which remains 1).
-- Verified stable source commit:
-  `3d911e0c126ecc71e5872e38212e4a7345f36aed`.
-- Draft ACP v2 schema: `schema-v2.0.0-alpha.16`, source commit
-  `6921fb746d7a9108eb2ded9acbb586bb7083a11e`. Matrix keeps its explicit v2
-  experimental surface and does not chase draft-only additions as stable.
-  Version 2 remains a qualified preview against released peers, not a stable
-  promotion.
-- Overview: https://agentclientprotocol.com/protocol/overview
-- Initialization: https://agentclientprotocol.com/protocol/v1/initialization
-- Transports: https://agentclientprotocol.com/protocol/v1/transports
-
 
 ## Version 2 adoption state (2026-11-15)
 
@@ -64,22 +47,17 @@ matrix agent protocol-version <agent-id> --clear
 
 ## Stable result
 
-Stable drift from `schema-v1.26.0` to `schema-v1.32.0` is small: the session
-lifecycle requests gained a client-owned `systemPrompt` field (stabilized in
-`schema-v1.30.0`), and the schema gained descriptions and serialization hints.
-No stable method was added or removed. Matrix now models and delivers the
-system prompt when an operator configures one and the agent advertises
-`sessionCapabilities.systemPrompt`; append is the default mode and override is
-sent only when the agent advertises it. The remaining schema deltas were
-unstable-only additions (archive/unarchive, status, set_title, proxy, tool-call
-and terminal cancellation, background work, prompt suggestions) and are not
-advertised as stable coverage.
+From `schema-v1.32.0` to `schema-v1.35.0`, the released `meta.json` method
+sets are identical. The stable schema adds capability-gated plan operations
+and agent-owned child sessions. Matrix keeps the baseline v1 `plan` checklist
+and parent-session events. Advertising `plan` would require handling removal
+and replacing multiple identified plans. Advertising subagents would also
+require lifecycle, routing and presentation of child sessions. Both
+capabilities remain unset.
 
-All stable agent, client, and protocol methods are represented by the Matrix
-ACP package and adapter. Optional lifecycle, prompt-content, MCP, logout,
-filesystem, and terminal operations are capability-gated. Matrix now reports
-the complete adapter surface through neutral `operations`, `content`,
-`transports`, and `session` capability maps.
+The SDK enforces native JSON boolean values for typed boolean config setters
+and rejects unknown MCP transport types before serializing a request.
+Configured system prompts continue to use the agent's advertised mode.
 
 ACP authentication emits the stable `{methodId}` request only. The retired
 credentials payload and the retired top-level `capabilities` initialization
@@ -100,7 +78,9 @@ provider capability. It is never used as a fallback for stable lifecycle
 operations.
 
 Provider configuration, model selection, NES/document integration,
-elicitation, MCP-over-ACP, and Streamable HTTP remain draft or unstable. Matrix
+MCP-over-ACP, and Streamable HTTP remain draft or unstable. Form elicitation is
+stable and opt-in. URL completion notifications are outside Matrix's supported
+elicitation flow. Matrix
 does not advertise them as stable runtime coverage. Promotion requires an
 upstream stable contract or an explicitly named non-default experimental
 surface under ZERO-LEGACY governance.

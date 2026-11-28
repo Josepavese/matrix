@@ -90,6 +90,7 @@ The supported product surface is centered on real operation:
 Operational APIs:
 
 - `POST /v1/runs`
+- `GET /v1/runs?channel_id=…`
 - `GET /v1/runs/{run_id}/trace`
 - `GET /v1/runs/{run_id}/events`
 - `POST /v1/runs/{run_id}/actions`
@@ -107,16 +108,10 @@ Operational APIs:
 
 Matrix is protocol-neutral in the core.
 
-Today:
-
-- **ACP is the operational default**
-- **A2A is implemented and ready inside Matrix**
-- **A2A market adoption is still catching up**
-
-So the product stance is:
-
-- use ACP today for production integrations
-- keep A2A enabled as a forward path
+**ACP v1 is the stable default for coding-agent integrations.** ACP v2
+is a negotiated Preview. **A2A 1.0** is available for remote agent
+communication through Matrix’s client and server. The supported operations
+and provider capability boundaries are documented in [protocol coverage](docs/protocol_coverage.md).
 
 ## Channel Position
 

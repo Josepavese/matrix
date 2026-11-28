@@ -2,6 +2,7 @@ package agentmgr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,89 +27,67 @@ func (inst *Installer) PlatformKey() string {
 	return inst.registry.PlatformKey()
 }
 
-// PublishToStore downloads the binary artifact the governed registry publishes
-// for agentID, verifies its digest against the index, and publishes it as an
-// immutable, digest-addressed generation of an artifact store shared by many
-// PAL homes. Publishing is the only operation that writes the store: homes then
-// only read it, which is what keeps a consumer backup from carrying the same
-// software once per worker.
-//
-// The store only carries verified bytes: an index entry with no published
-// sha256 is refused rather than published with a weaker record, and a
-// distribution type that downloads no artifact (npx/uvx) is not publishable.
+// PublishToStore ensures the current registry artifact is present. A verified
+// generation is reused without downloading the archive again.
 func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot string) (agentstore.Generation, error) {
-	manifest, err := inst.registry.FetchManifest(ctx, agentID)
+	expected, err := inst.registryGeneration(ctx, agentID)
 	if err != nil {
-		return agentstore.Generation{}, err
-	}
-	dist, published, args, err := inst.publishableArtifact(manifest)
-	if err != nil {
-		return agentstore.Generation{}, err
-	}
-	tmpFile, err := agentinstall.TempArchive(inst.fs.TempDir(), manifest.ID, manifest.Version, dist.Archive)
-	if err != nil {
-		return agentstore.Generation{}, err
-	}
-	defer func() { _ = inst.fs.RemoveAll(tmpFile) }()
-	inst.progressf("Downloading %s %s from %s...\n", manifest.ID, manifest.Version, dist.Archive)
-	if err := inst.net.Download(ctx, dist.Archive, tmpFile); err != nil {
-		return agentstore.Generation{}, fmt.Errorf("download failed: %w", err)
-	}
-	if _, err := inst.verifyArtifact(manifest.ID, tmpFile, inst.registry.PlatformKey(), dist); err != nil {
 		return agentstore.Generation{}, err
 	}
 	store, err := agentstore.OpenPublisher(storeRoot, inst.home)
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
-	gen, err := store.PublishArchive(inst.archive, tmpFile, published, agentstore.Generation{
-		AgentID:    manifest.ID,
-		Version:    manifest.Version,
-		Platform:   inst.registry.PlatformKey(),
-		Artifact:   dist.Archive,
-		Launcher:   dist.Cmd,
-		Args:       args,
-		License:    manifest.License,
-		Repository: manifest.Repository,
-	})
+	existing, err := store.MatchGeneration(expected)
+	if !errors.Is(err, agentstore.ErrGenerationMissing) {
+		return existing, err
+	}
+	tmpFile, err := agentinstall.TempArchive(inst.fs.TempDir(), expected.AgentID, expected.Version, expected.Artifact)
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
-	inst.progressf("Published %s %s generation %s for %s\n", gen.AgentID, gen.Version, gen.Digest, gen.Platform)
-	return gen, nil
+	defer func() { _ = inst.fs.RemoveAll(tmpFile) }()
+	inst.progressf("Downloading %s %s from %s...\n", expected.AgentID, expected.Version, expected.Artifact)
+	if err := inst.net.Download(ctx, expected.Artifact, tmpFile); err != nil {
+		return agentstore.Generation{}, fmt.Errorf("download failed: %w", err)
+	}
+	return store.PublishArchive(inst.archive, tmpFile, expected.Digest, expected)
 }
 
-// publishableArtifact is the gate that runs before any byte is downloaded: the
-// distribution must be a binary archive and the index must publish a valid
-// sha256 for it. The store only carries verified bytes, so an entry that would
-// only be publishable unverified is refused here, not stored with a weaker
-// record.
-func (inst *Installer) publishableArtifact(manifest *AgentManifest) (*BinaryDist, string, []string, error) {
+// registryGeneration selects a binary distribution and requires a valid archive
+// digest. Publisher and consumer use the same declaration for an exact match.
+func (inst *Installer) registryGeneration(ctx context.Context, agentID string) (agentstore.Generation, error) {
+	manifest, err := inst.registry.FetchManifest(ctx, agentID)
+	if err != nil {
+		return agentstore.Generation{}, err
+	}
 	dist, err := inst.registry.ResolveDistribution(manifest)
 	if err != nil {
-		return nil, "", nil, fmt.Errorf("agent %q has no binary distribution to publish into the store (npx/uvx agents are installed by their package manager, not from an archive): %w", manifest.ID, err)
+		return agentstore.Generation{}, fmt.Errorf("agent %q has no binary distribution for the store: %w", manifest.ID, err)
 	}
-	published := strings.ToLower(strings.TrimSpace(dist.SHA256))
-	if published == "" || !isHexSHA256(published) {
-		return nil, "", nil, fmt.Errorf("refusing to publish %q: the registry index publishes no valid sha256 for %s (%s); the store only carries verified bytes", manifest.ID, dist.Archive, inst.registry.PlatformKey())
+	digest := strings.ToLower(strings.TrimSpace(dist.SHA256))
+	platform := inst.registry.PlatformKey()
+	if !isHexSHA256(digest) {
+		return agentstore.Generation{}, fmt.Errorf("refusing %q: the registry index publishes no valid sha256 for %s (%s); the store only carries verified bytes", manifest.ID, dist.Archive, platform)
 	}
 	if err := inst.registry.validateArtifactURL(dist.Archive); err != nil {
-		return nil, "", nil, err
+		return agentstore.Generation{}, err
 	}
 	resolved, err := inst.registry.ResolveAnyDistribution(manifest)
 	if err != nil {
-		return nil, "", nil, err
+		return agentstore.Generation{}, err
 	}
-	return dist, published, append([]string{}, resolved.Args...), nil
+	return agentstore.Generation{
+		AgentID: manifest.ID, Version: manifest.Version, Platform: platform,
+		Artifact: dist.Archive, Digest: digest, Launcher: dist.Cmd, Args: resolved.Args,
+		License: manifest.License, Repository: manifest.Repository,
+	}, nil
 }
 
-// ResolveStoreGeneration selects the generation an install may use when the
-// caller named no digest: exactly one generation must match the agent, the
-// current platform and the version the governed registry publishes today. No
-// match is a named error with the command that publishes one, never a silent
-// fallback to a different version.
+// ResolveStoreGeneration verifies the exact archive digest declared by the
+// current registry on this platform. A version label alone carries no identity.
 func (inst *Installer) ResolveStoreGeneration(ctx context.Context, agentID, storeRoot string) (agentstore.Generation, error) {
-	manifest, err := inst.registry.FetchManifest(ctx, agentID)
+	expected, err := inst.registryGeneration(ctx, agentID)
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
@@ -116,38 +95,11 @@ func (inst *Installer) ResolveStoreGeneration(ctx context.Context, agentID, stor
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
-	generations, err := store.List()
-	if err != nil {
-		return agentstore.Generation{}, err
+	resolved, err := store.MatchGeneration(expected)
+	if errors.Is(err, agentstore.ErrGenerationMissing) {
+		return agentstore.Generation{}, fmt.Errorf("%w: store %s has no verified generation for %s %s (%s) at digest %s; publish it first with `matrix agent store publish %s --store %s`", err, store.Root(), agentID, expected.Version, expected.Platform, expected.Digest, agentID, store.Root())
 	}
-	platform := inst.registry.PlatformKey()
-	matches := matchStoreGenerations(generations, agentID, manifest.Version, platform)
-	switch len(matches) {
-	case 1:
-		return matches[0], nil
-	case 0:
-		return agentstore.Generation{}, fmt.Errorf("the store %s has no verified generation for %s %s (%s); publish it first with `matrix agent store publish %s --store %s`", store.Root(), agentID, manifest.Version, platform, agentID, store.Root())
-	default:
-		return agentstore.Generation{}, fmt.Errorf("the store %s has %d generations for %s %s (%s); pass --digest with one of: %s", store.Root(), len(matches), agentID, manifest.Version, platform, storeDigestList(matches))
-	}
-}
-
-func matchStoreGenerations(generations []agentstore.Generation, agentID, version, platform string) []agentstore.Generation {
-	matches := make([]agentstore.Generation, 0, 1)
-	for _, gen := range generations {
-		if gen.AgentID == agentID && gen.Version == version && gen.Platform == platform {
-			matches = append(matches, gen)
-		}
-	}
-	return matches
-}
-
-func storeDigestList(generations []agentstore.Generation) string {
-	digests := make([]string, 0, len(generations))
-	for _, gen := range generations {
-		digests = append(digests, gen.Digest)
-	}
-	return strings.Join(digests, ", ")
+	return resolved, err
 }
 
 // InstallFromStore registers an agent whose software is a verified generation of

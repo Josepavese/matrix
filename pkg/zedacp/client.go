@@ -428,6 +428,12 @@ func (c *Client) SetMode(ctx context.Context, sessionID, modeID string) error {
 }
 
 func (c *Client) SetConfigOption(ctx context.Context, req SetSessionConfigOptionRequest) (*SetSessionConfigOptionResponse, error) {
+	if req.Type == "boolean" {
+		value, err := json.Marshal(req.Value)
+		if err != nil || (string(value) != "true" && string(value) != "false") {
+			return nil, fmt.Errorf("ACP boolean config option requires a JSON boolean value")
+		}
+	}
 	resp, err := c.doCall(ctx, "session/set_config_option", req)
 	if err != nil {
 		return nil, err

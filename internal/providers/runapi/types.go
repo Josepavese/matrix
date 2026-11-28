@@ -25,6 +25,7 @@ const (
 	AgentAuthPathV1       = "/v1/agent-auth"
 	AgentAuthLogoutPathV1 = "/v1/agent-auth/logout"
 	WorkspaceGrantsPathV1 = "/v1/workspace-grants"
+	IdempotencyKeyHeader  = "Idempotency-Key"
 )
 
 type Router interface {

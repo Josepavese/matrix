@@ -1,6 +1,6 @@
 # ACP and A2A Protocol Coverage
 
-Matrix implementation rechecked: 2026-11-15. Upstream snapshot: 2026-11-15.
+Matrix implementation rechecked: 2026-11-28. Upstream snapshot: 2026-11-28.
 
 This document is the Matrix source of truth for protocol feature coverage. The
 runtime capability report is the live source of truth for a specific configured
@@ -10,25 +10,23 @@ apply to every adapter.
 
 ## Upstream snapshot
 
-- ACP stable wire protocol `1`, JSON schema `schema-v1.32.0` (2026-11-14),
-  source commit `3d911e0c126ecc71e5872e38212e4a7345f36aed`. Rust crate `v1.18.0`
-  is a separate artifact version, not the wire protocol version.
-- ACP v2 remains draft: `schema-v2.0.0-alpha.16`, source commit
-  `6921fb746d7a9108eb2ded9acbb586bb7083a11e`. Matrix supports its negotiated
-  client surfaces. A live, opt-in qualification against released peers is
-  recorded below; it is a qualified preview, not a stable promotion or a claim
-  of editor-complete history rendering. Draft-only additions after alpha.9 are
-  tracked, not advertised as stable.
+- ACP stable wire protocol `1`, JSON schema `schema-v1.35.0` (2026-11-23),
+  source commit `065b57951b6b2a91ac5eddd249e145d1f6d54545`. Rust crate
+  `v1.22.0` has its own artifact version.
+- ACP v2 Preview schema `schema-v2.0.0-beta.4` (2026-11-23), source commit
+  `840484ff59b3deb1314d1a74e351cd16ef052b30`. Matrix negotiates its supported
+  v2 surface with conforming peers and reports it as `draft`. Preview prompt
+  idempotency, tool/terminal cancellation, and full replay reconstruction
+  remain outside the supported Matrix contract.
 - A2A specification `v1.0.1`, release commit
   `3303592588e388e62e0f69f701af531d2f4e3991` (2026-05-28). The `v1.1.0-rc` tag
-  (`78e1d6a1f7f118c8e9bc830b04a8579c1119cb78`) is a release candidate, not a
-  published stable specification; Matrix keeps serving and requiring `1.0`.
-- Matrix A2A SDK: `github.com/a2aproject/a2a-go/v2 v2.8.0` (2026-11-06).
-  Minimum Go version is 1.26; repository qualification uses the go.mod toolchain (Go 1.27.3). The
-  upgrade is a dependency alignment: Matrix uses the same stable A2A v1.0.1
-  surface and inherits the SDK's correctness fixes; the SDK's new optional
-  executor, gRPC pool, structured-input extension, error sanitizer and card
-  caching are not adopted by Matrix yet.
+  (`78e1d6a1f7f118c8e9bc830b04a8579c1119cb78`) is a release candidate. Matrix
+  serves and requires wire version `1.0`.
+- Matrix A2A SDK `github.com/a2aproject/a2a-go/v2 v2.9.0` (2026-11-17).
+  The upgrade retains Matrix's A2A 1.0 contract and incorporates upstream
+  fixes to stream handling and task lifecycle. SDK plugins and OAuth
+  discovery are outside the configured Matrix transport scope. The minimum
+  Go version is 1.26; qualification uses the toolchain pinned in `go.mod`.
 
 Authoritative sources:
 
@@ -37,11 +35,15 @@ Authoritative sources:
 - https://agentclientprotocol.com/protocol/v1/transports
 - https://a2a-protocol.org/latest/specification/
 - https://github.com/a2aproject/A2A/releases/tag/v1.0.1
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.32.0
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-alpha.16
-- https://github.com/a2aproject/a2a-go/releases/tag/v2.8.0
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.35.0
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.4
+- https://github.com/a2aproject/a2a-go/releases/tag/v2.9.0
 
 ## ACP v2 implementation evidence
+
+On 2026-11-28, Codex ACP 2.12.1 and Claude Agent ACP 0.113.0 each
+negotiated v2, created a resumable session and closed it through Matrix.
+The version-refresh probe used no model calls.
 
 Matrix tests the negotiated v2 initialize/authenticate/logout surface and the
 asynchronous turn lifecycle against the repository's stdio mock peer in
@@ -114,7 +116,9 @@ method existing in the SDK never causes Matrix to advertise provider support.
 | Protocol | `$/cancel_request` | Typed and available; prompt cancellation continues to use the semantic `session/cancel` operation |
 | Content | text, resource link, image, audio, embedded resource | Complete; baseline text/resource-link always allowed, optional blocks rejected unless advertised |
 | MCP session configuration | stdio, HTTP, SSE | Complete; HTTP/SSE are rejected unless the agent advertises the matching MCP capability |
-| Session configuration | select groups and boolean options | Complete; Matrix advertises stable boolean config-option support |
+| Session configuration | select groups and boolean options | Matrix advertises stable boolean support and requires a JSON boolean for typed boolean setters |
+| Plans | `plan`, capability-gated `plan_update` and `plan_removed` | Matrix projects v1 checklists. Identified and Markdown plans require the upstream `plan` capability, which Matrix does not advertise on v1. |
+| Subagents | Agent-owned child sessions and delegated tool calls | Matrix receives the parent session. Child session exposure remains disabled until ownership, routing and presentation cover descendants. |
 | Client system prompt | `systemPrompt` on `session/new`, `session/load`, `session/resume` | Complete; configured per agent, sent only when the agent advertises `sessionCapabilities.systemPrompt`; append is the default and `override` requires the separately advertised mode. A configured prompt the agent cannot accept fails closed before the session request instead of silently using the agent's defaults; no configured prompt means no field on the wire |
 | Transport | stdio plus Matrix remote websocket/unix adapters | Complete for configured Matrix ACP endpoints; upstream Streamable HTTP remains draft and is not advertised |
 | Authentication | agent-owned method ID and capability-gated logout | Complete through the neutral authentication control; retired credential payloads are rejected by construction |
@@ -315,7 +319,7 @@ accepted, tested, and recorded here rather than left implicit:
   content (which may be an empty array if the task has no artifacts)". Matrix omits
   the field for an artifact-less task. The omission is the SDK wire type's, not the
   store's: both bindings marshal with `encoding/json` (SDK JSON-RPC and REST handlers) and `a2a.Task.Artifacts` carries
-  `json:"artifacts,omitempty"` (in `a2a-go/v2 v2.8.0`), so an empty
+  `json:"artifacts,omitempty"` (in `a2a-go/v2 v2.9.0`), so an empty
   slice is dropped whether or not it is nil. Only a transport-level body rewrite or a
   fork of the SDK's core type could emit `[]`, and the sentence is a lowercase
   "should". The MUST in the same paragraph - omit the field when `includeArtifacts` is

@@ -5,4 +5,4 @@ seguito alle repliche prima del lavoro facoltativo.
 
 | ID | Data | Destinazione | Tipo | Canale | Stato | Ultima verifica | Prossima azione | Sblocca |
 |----|------|--------------|------|--------|-------|-----------------|-----------------|---------|
-| S-001 | 2026-11-20 | Josepavese/gestionale-ai-halfpocket | difetto | [#36](https://github.com/Josepavese/gestionale-ai-halfpocket/issues/36) | in attesa | 2026-11-20 | Verificare la replica con artefatto, profilo ACP effettivo e turno a freddo | Qualifica del worker segnalato in Matrix #23 |
+| S-001 | 2026-11-20 | Josepavese/gestionale-ai-halfpocket | difetto | [#36](https://github.com/Josepavese/gestionale-ai-halfpocket/issues/36) | chiusa | 2026-11-28 | Confermati artefatto OpenCode 2.2.5, configurazione prima dell'avvio ACP, selezione del modello confermata dal provider e turno sintetico completato | Qualifica del worker segnalato in Matrix #23 completata |

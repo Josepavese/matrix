@@ -34,7 +34,7 @@ when it is used for installs.`,
 
 var agentStorePublishCmd = &cobra.Command{
 	Use:   "publish <agent_id>",
-	Short: "Publish the verified binary artifact of an agent into the store",
+	Short: "Ensure the registry's exact verified agent generation is present in the store",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		root, err := resolveStoreRoot(agentStoreRoot)

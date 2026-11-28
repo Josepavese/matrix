@@ -89,6 +89,54 @@ func TestRunIdempotencyKeyReturnsSameRunWithoutSecondDispatch(t *testing.T) {
 	}
 }
 
+func TestRunReservationLookupAfterServerRestart(t *testing.T) {
+	storage := memstore.New()
+	server := NewServer(&runTestRouter{}).WithTraceStorage(storage).WithAPIKey("run-key")
+	post := newJSONRequest(http.MethodPost, RunPathV1, strings.NewReader(
+		`{"channel_id":" channel ","input":"private prompt"}`))
+	post.Header.Set("X-Matrix-Key", "run-key")
+	post.Header.Set("Idempotency-Key", "recorded")
+	created := httptest.NewRecorder()
+	server.HandleRuns(created, post)
+	var run runresponse.Success
+	if err := json.Unmarshal(created.Body.Bytes(), &run); err != nil || created.Code != http.StatusCreated || run.RunID == "" {
+		t.Fatalf("submit = %d %s (%v)", created.Code, created.Body, err)
+	}
+	if _, _, err := server.runStore.ReserveRunID(" channel ", "uncertain", "digest", "run-orphan"); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	NewServer(nil).WithTraceStorage(storage).WithAPIKey("run-key").RegisterRoutes(mux)
+	for _, tc := range []struct {
+		query, key, apiKey string
+		status             int
+		body               string
+	}{
+		{"channel_id=+channel+", "recorded", "run-key", http.StatusOK, `{"run_id":"` + run.RunID + `"}`},
+		{"channel_id=+channel+", "uncertain", "run-key", http.StatusConflict, `{"code":"acceptance_uncertain","run_id":"run-orphan"}`},
+		{"channel_id=channel", "recorded", "run-key", http.StatusNotFound, `{"code":"reservation_not_found"}`},
+		{"channel_id=+channel+", "missing", "run-key", http.StatusNotFound, `{"code":"reservation_not_found"}`},
+		{"channel_id=+channel+", "recorded", "wrong-key", http.StatusUnauthorized, "Unauthorized"},
+		{"channel_id=+channel+", "", "run-key", http.StatusBadRequest, ""},
+		{"channel_id=+channel+", strings.Repeat("k", maxRunIdempotencyKey+1), "run-key", http.StatusBadRequest, ""},
+		{"channel_id=channel&channel_id=other", "recorded", "run-key", http.StatusBadRequest, ""},
+	} {
+		request := httptest.NewRequest(http.MethodGet, RunPathV1+"?"+tc.query, nil)
+		request.Header.Set(IdempotencyKeyHeader, tc.key)
+		request.Header.Set("X-Matrix-Key", tc.apiKey)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != tc.status || response.Header().Get("Cache-Control") != "no-store" ||
+			(tc.body != "" && strings.TrimSpace(response.Body.String()) != tc.body) {
+			t.Errorf("lookup %s = %d %s, want %d %s", tc.query, response.Code, response.Body, tc.status, tc.body)
+		}
+	}
+	if _, found, err := server.runStore.LookupReservedRunID(" channel ", "missing"); err != nil || found {
+		t.Fatalf("lookup mutated missing reservation: found=%v err=%v", found, err)
+	}
+}
+
 type runTestRouter struct {
 	lastConversation middleware.ConversationRequest
 	sessionActions   []middleware.SessionActionRequest

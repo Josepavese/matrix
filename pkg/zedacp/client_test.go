@@ -183,6 +183,9 @@ func TestSessionLifecycleRequestsMarshalStableDirectoriesAndDraftFork(t *testing
 }
 
 func TestMCPServerConfigMarshalsRequiredEmptyArrays(t *testing.T) {
+	if _, err := json.Marshal(McpServerConfig{Name: "invalid", Type: "invalid", Command: "repo-mcp"}); err == nil {
+		t.Fatal("unknown MCP transport must be rejected before sending")
+	}
 	reqBytes, err := json.Marshal(NewSessionRequest{Cwd: "/workspace"})
 	if err != nil {
 		t.Fatalf("marshal new session request: %v", err)
@@ -368,12 +371,18 @@ func TestBooleanConfigOptionWireShape(t *testing.T) {
 	client := NewClient(context.Background(), transport)
 	defer client.Close()
 
-	response, err := client.SetConfigOption(context.Background(), SetSessionConfigOptionRequest{
+	request := SetSessionConfigOptionRequest{
 		SessionID: "session-1",
 		ConfigID:  "reasoning",
 		Type:      "boolean",
-		Value:     true,
-	})
+		Value:     "true",
+	}
+	if _, err := client.SetConfigOption(context.Background(), request); err == nil ||
+		len(transport.sentForMethod("session/set_config_option")) != 0 {
+		t.Fatal("a string value for a boolean option must fail before sending")
+	}
+	request.Value = true
+	response, err := client.SetConfigOption(context.Background(), request)
 	if err != nil {
 		t.Fatalf("set boolean config option: %v", err)
 	}

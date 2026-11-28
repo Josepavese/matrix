@@ -2,12 +2,16 @@ package agentstore
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+// ErrGenerationMissing indicates that no metadata has been published for the digest.
+var ErrGenerationMissing = errors.New("generation not found")
 
 // Get reads the immutable generation metadata for digest.
 func (s *Store) Get(digest string) (Generation, error) {
@@ -18,7 +22,7 @@ func (s *Store) Get(digest string) (Generation, error) {
 	data, err := os.ReadFile(s.generationPath(digest))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return Generation{}, fmt.Errorf("generation %s not found in agent store %s", digest, s.root)
+			return Generation{}, fmt.Errorf("%w: %s in agent store %s", ErrGenerationMissing, digest, s.root)
 		}
 		return Generation{}, fmt.Errorf("read generation %s: %w", digest, err)
 	}
@@ -86,14 +90,20 @@ func (s *Store) BlobDir(digest string) (string, error) {
 // Verify recomputes the published tree manifest and compares it with the stored
 // manifest and with the digest recorded in the generation metadata.
 func (s *Store) Verify(digest string) error {
-	digest, err := validateDigest(digest)
-	if err != nil {
-		return err
-	}
+	_, err := s.verifiedGeneration(digest)
+	return err
+}
+
+func (s *Store) verifiedGeneration(digest string) (Generation, error) {
 	generation, err := s.Get(digest)
 	if err != nil {
-		return err
+		return Generation{}, err
 	}
+	return generation, s.verifyGeneration(generation)
+}
+
+func (s *Store) verifyGeneration(generation Generation) error {
+	digest := generation.Digest
 	manifest, err := s.readManifest(digest)
 	if err != nil {
 		return err

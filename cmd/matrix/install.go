@@ -121,6 +121,6 @@ func init() {
 	installCmd.Flags().StringArrayVar(&installA2AHeaders, "a2a-header", nil, "Governed A2A header as Name=Value (repeatable; stored only in the Vault)")
 	installCmd.Flags().BoolVar(&installAllowUnverified, "allow-unverified", false, "Install a binary distribution whose registry entry publishes no sha256 (recorded in the install evidence; refused by default)")
 	installCmd.Flags().StringVar(&installStoreRoot, "store", "", "Install the agent from a verified generation of a shared immutable artifact store instead of a per-home copy (defaults to $"+agentstore.EnvName+")")
-	installCmd.Flags().StringVar(&installStoreDigest, "digest", "", "Exact store generation to install with --store; resolved from the current registry version when omitted")
+	installCmd.Flags().StringVar(&installStoreDigest, "digest", "", "Exact store generation to install with --store; resolved from the current registry archive checksum when omitted")
 	rootCmd.AddCommand(installCmd)
 }

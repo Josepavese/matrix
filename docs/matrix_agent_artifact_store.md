@@ -32,14 +32,17 @@ weakening any integrity evidence:
 The store is written by one publisher role and read by consumers. That split is
 the security boundary:
 
-- `matrix agent store publish <agent_id> --store <root>` downloads the binary the
-  registry publishes, refuses anything it cannot verify (no published sha256, a
-  malformed sha256, or a digest mismatch), extracts it into a staging directory,
-  records a tree manifest, and publishes it atomically as an immutable generation.
-  npx/uvx distributions download no artifact and are not publishable.
+- `matrix agent store publish <agent_id> --store <root> --json` ensures the exact
+  archive SHA-256 from the governed registry exists and returns its verified
+  `generation.digest`. It reuses a matching verified tree without downloading.
+  A missing generation is downloaded, verified, staged and published. Binary
+  distributions require a valid registry SHA-256.
 - `matrix install <agent_id> --store <root> [--digest <sha256>]` registers the
   agent for this PAL home but points it at the verification store generation. It
   never downloads, never extracts, and never copies the software into the home.
+  Without `--digest`, Matrix requires the exact digest published by the current
+  registry for this platform. If that generation is absent, the error includes
+  the required digest. An explicit digest keeps the offline install path.
 
 Publishing requires write permission on the store. Installing from it requires
 that the runtime user **cannot** write the store: a store the runtime user can
@@ -48,6 +51,9 @@ so the consumer role fails closed instead of trusting it. The check covers the
 store root and the layout directories that decide what a generation contains
 (`blobs`, `blobs/sha256`, `generations`); the remediation is to publish from a
 different account or mount the store read-only for the runtime user.
+Publishing creates missing layout directories privately and preserves the
+mode and access policy of existing directories. The operator provisions read
+access to the generation metadata and tree for the intended consumers.
 
 Matrix does not, and cannot, enforce that separation in the filesystem. That is a
 deployment property: the operating system's ownership, mount options or ACLs
@@ -122,7 +128,7 @@ know every home would report live software as reclaimable.
 Consumer side:
 
 ```bash
-matrix install claude --store /srv/matrix/store           # resolve the current registry version
+matrix install claude --store /srv/matrix/store           # resolve the current registry digest
 matrix install claude --store /srv/matrix/store --digest <sha256>   # exact generation
 matrix agent inventory --json
 matrix agent verify claude
