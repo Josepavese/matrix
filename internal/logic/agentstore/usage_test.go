@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 )
 
 // publishThreeGenerations publishes three distinct generations into store and
@@ -27,8 +29,8 @@ func publishThreeGenerations(t *testing.T, store *Store) []string {
 func referenceHome(t *testing.T, home string, digests []string) {
 	t.Helper()
 	for index, digest := range digests {
-		ref := Reference{Digest: digest, Launcher: "opencode", Platform: "linux/amd64"}
-		if err := WriteReference(home, "agent-"+digest[:8]+string(rune('a'+index)), ref); err != nil {
+		ref := agentcfg.ArtifactReference{Digest: digest, Launcher: "opencode", Platform: "linux/amd64"}
+		if err := writeTestReference(home, "agent-"+digest[:8]+string(rune('a'+index)), ref); err != nil {
 			t.Fatalf("WriteReference: %v", err)
 		}
 	}

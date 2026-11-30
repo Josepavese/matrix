@@ -427,3 +427,39 @@ func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
+
+func TestInstallRejectsMissingLauncherEvenWhenAnOldCopyHasIt(t *testing.T) {
+	const id = "opencode"
+	const cmd = "./opencode"
+	active := startFakeRegistryEntry(t, publishRealDigest, cmd, map[string]string{
+		"opencode": "previous launcher",
+		"old-data": "previous data",
+	})
+	installer, vault, baseDir, tempDir := newTestInstaller(t, active.registryURL())
+	if err := installer.Install(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := agentcfg.LoadEntry(vault, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	incomplete := startFakeRegistryEntry(t, publishRealDigest, cmd, map[string]string{"new-data": "incomplete update"})
+	installer.registry = NewRegistryClient(installer.net, incomplete.registryURL())
+	installer.registry.goos, installer.registry.arch = "linux", "amd64"
+	if err := installer.Install(t.Context(), id); err == nil || !strings.Contains(err.Error(), "does not exist after extraction") {
+		t.Fatalf("install with missing launcher returned %v", err)
+	}
+
+	body, err := os.ReadFile(entry.Config.Command)
+	if err != nil || string(body) != "previous launcher" {
+		t.Fatalf("previous launcher = %q, %v", body, err)
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, id, "new-data")); !os.IsNotExist(err) {
+		t.Fatalf("partial update leaked into current installation: %v", err)
+	}
+	meta, err := agentcfg.LoadMeta(vault, id)
+	if err != nil || meta.ArtifactVerification == nil || meta.ArtifactVerification.Actual != active.digest {
+		t.Fatalf("previous verification = %+v, %v", meta, err)
+	}
+	assertTemporaryDownloadRemoved(t, tempDir)
+}

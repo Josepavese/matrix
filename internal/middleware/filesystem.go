@@ -13,6 +13,12 @@ type File interface {
 	Close() error
 }
 
+// FileLocker acquires an exclusive cross-process lease on a stable file.
+// A nil lease without an error means another process holds it.
+type FileLocker interface {
+	TryExclusiveFileLock(path string) (io.Closer, error)
+}
+
 // FS defines the Filesystem abstraction layer interface
 type FS interface {
 	Mount(dir string) error

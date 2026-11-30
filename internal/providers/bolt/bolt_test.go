@@ -14,6 +14,29 @@ func setTestVaultKey(t *testing.T) {
 	t.Setenv("MATRIX_VAULT_MASTER_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32)))
 }
 
+func TestSetBatchFailureRollsBackAllKeys(t *testing.T) {
+	setTestVaultKey(t)
+	provider, err := NewProvider(filepath.Join(t.TempDir(), "vault.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = provider.Close() })
+	if err := provider.Set("existing", []byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SetBatch(map[string][]byte{
+		"existing": []byte("new"), "insert": []byte("new"), "": []byte("invalid Bolt key"),
+	}); err == nil {
+		t.Fatal("invalid batch succeeded")
+	}
+	if got, err := provider.Get("existing"); err != nil || string(got) != "old" {
+		t.Fatalf("existing key = %q, %v", got, err)
+	}
+	if got, err := provider.Get("insert"); err != nil || len(got) != 0 {
+		t.Fatalf("new key = %q, %v", got, err)
+	}
+}
+
 func TestProvider_SetAndGet(t *testing.T) {
 	setTestVaultKey(t)
 	// Create a temporary database file

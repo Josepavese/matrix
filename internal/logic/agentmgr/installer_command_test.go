@@ -137,7 +137,7 @@ func TestInstallAcceptsLegitimateRegistryCommandShapes(t *testing.T) {
 // TestInstallRefusesRegistryCommandMissingFromTheArchive covers the last gate:
 // a cmd that is lexically contained but matches nothing in the archive would
 // register an agent that cannot start. The digest gate has already passed here,
-// so the extracted files remain on disk; what must not happen is registration.
+// but the staged files must never be activated.
 func TestInstallRefusesRegistryCommandMissingFromTheArchive(t *testing.T) {
 	registry := startFakeRegistryEntry(t, publishRealDigest, "bin/absent",
 		map[string]string{"opencode": "#!/bin/sh\nexec opencode-acp\n"})
@@ -168,8 +168,8 @@ func TestInstallRefusesRegistryCommandMissingFromTheArchive(t *testing.T) {
 	if meta.ArtifactVerification != nil {
 		t.Fatalf("a refused launcher must not record evidence, got %+v", meta.ArtifactVerification)
 	}
-	if _, err := os.Stat(filepath.Join(baseDir, "opencode")); err != nil {
-		t.Fatalf("the archive was verified and extracted, so the directory exists: %v", err)
+	if _, err := os.Stat(filepath.Join(baseDir, "opencode")); !os.IsNotExist(err) {
+		t.Fatalf("an invalid archive left an active installation: %v", err)
 	}
 	assertTemporaryDownloadRemoved(t, tempDir)
 }

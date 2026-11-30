@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 	"github.com/Josepavese/matrix/internal/logic/agentlaunch"
 	execprovider "github.com/Josepavese/matrix/internal/providers/exec"
 	"github.com/Josepavese/matrix/internal/providers/osfs"
@@ -31,10 +32,11 @@ func TestInstallCanonicalCodexActivatesCompleteStaging(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg, err := InstallCanonicalCodex(context.Background(), Config{
+	var cfg agentcfg.Config
+	err := InstallCanonicalCodex(context.Background(), Config{
 		FS: osfs.NewFSProvider(), Process: execprovider.NewProvider(), Target: target,
 		Package: "@agentclientprotocol/codex-acp@1.1.2",
-	})
+	}, func(candidate agentcfg.Config) error { cfg = candidate; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,10 +72,10 @@ func TestInstallCanonicalCodexPreservesExistingInstallOnNPMFailure(t *testing.T)
 		t.Fatal(err)
 	}
 
-	_, err := InstallCanonicalCodex(context.Background(), Config{
+	err := InstallCanonicalCodex(context.Background(), Config{
 		FS: osfs.NewFSProvider(), Process: execprovider.NewProvider(), Target: target,
 		Package: "@agentclientprotocol/codex-acp@1.1.2",
-	})
+	}, func(agentcfg.Config) error { t.Fatal("failed package reached registration"); return nil })
 	if err == nil || !strings.Contains(err.Error(), "exit code 9") {
 		t.Fatalf("unexpected error: %v", err)
 	}

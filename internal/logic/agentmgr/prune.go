@@ -10,7 +10,6 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 	"github.com/Josepavese/matrix/internal/logic/agentinstall"
-	"github.com/Josepavese/matrix/internal/logic/agentstore"
 )
 
 // PruneResult reports one agent's per-home software copy and what happened to it.
@@ -30,6 +29,19 @@ type PruneResult struct {
 // It never touches configuration or the vault: the point is to give disk space
 // back to a backup, not to uninstall the agent.
 func (inst *Installer) PruneCopy(agentID string, apply bool) (PruneResult, error) {
+	if apply {
+		update, err := inst.lockReferences()
+		if err != nil {
+			return PruneResult{ID: agentID}, err
+		}
+		if update != nil {
+			defer func() { _ = update.Close() }()
+		}
+	}
+	return inst.pruneCopy(agentID, apply)
+}
+
+func (inst *Installer) pruneCopy(agentID string, apply bool) (PruneResult, error) {
 	result := PruneResult{ID: agentID}
 	meta, err := agentcfg.LoadMeta(inst.storage, agentID)
 	if err != nil {
@@ -41,8 +53,13 @@ func (inst *Installer) PruneCopy(agentID string, apply bool) (PruneResult, error
 	if strings.TrimSpace(inst.home) == "" {
 		return result, fmt.Errorf("this installer has no PAL home, so it cannot resolve the agent reference for %q", agentID)
 	}
-	if err := inst.requireStoreGeneration(agentID, meta.Reference); err != nil {
+	entry, err := agentcfg.LoadEntry(inst.storage, agentID)
+	if err != nil {
 		return result, err
+	}
+	proof := inst.verifyStoreCopy(agentID, entry.Config.Command, meta.Reference)
+	if !proof.Verified {
+		return result, fmt.Errorf("store installation for %q does not verify, so the per-home copy must be kept: %s", agentID, proof.Detail)
 	}
 	agentDir, err := agentinstall.AgentDir(inst.baseDir, agentID)
 	if err != nil {
@@ -70,19 +87,6 @@ func (inst *Installer) PruneCopy(agentID string, apply bool) (PruneResult, error
 	// a later `agent store gc` from reclaiming the bytes the agent needs.
 	result.Detail = fmt.Sprintf("removed %d bytes from %s; store generation %s verified; configs, vault and store reference untouched", result.Bytes, agentDir, meta.Reference.Digest)
 	return result, nil
-}
-
-// requireStoreGeneration proves the recorded generation still verifies before
-// anything on disk is touched.
-func (inst *Installer) requireStoreGeneration(agentID string, ref *agentcfg.ArtifactReference) error {
-	store, err := agentstore.OpenConsumer(ref.Store, inst.home)
-	if err != nil {
-		return fmt.Errorf("cannot open the recorded store %s as a consumer, so the per-home copy of %q must be kept: %w", ref.Store, agentID, err)
-	}
-	if err := store.Verify(ref.Digest); err != nil {
-		return fmt.Errorf("store generation %s does not verify, so the per-home copy of %q must be kept: %w", ref.Digest, agentID, err)
-	}
-	return nil
 }
 
 // softwareDirBytes sums the size of the regular files under a per-home agent

@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -23,6 +22,7 @@ type Installer struct {
 	archive  middleware.Archive
 	storage  middleware.Storage
 	fs       middleware.FS
+	locker   middleware.FileLocker
 	proc     middleware.Process
 	registry *RegistryClient
 	baseDir  string
@@ -83,6 +83,7 @@ type InstallerConfig struct {
 
 // NewInstaller creates a new agent Installer from the given config.
 func NewInstaller(cfg InstallerConfig) (*Installer, error) {
+	locker, _ := cfg.FS.(middleware.FileLocker)
 	home := cfg.Home
 	if cfg.BaseDir == "" {
 		resolved, err := matrixhome.Resolve()
@@ -100,6 +101,7 @@ func NewInstaller(cfg InstallerConfig) (*Installer, error) {
 		archive:  cfg.Archive,
 		storage:  cfg.Storage,
 		fs:       cfg.FS,
+		locker:   locker,
 		proc:     cfg.Process,
 		registry: cfg.Registry,
 		baseDir:  cfg.BaseDir,
@@ -126,6 +128,13 @@ func (inst *Installer) RegistryClient() *RegistryClient {
 // today. Package distributions refresh their launcher and arguments together.
 // The caller's explicit override (agent args set/append) is preserved.
 func (inst *Installer) Install(ctx context.Context, agentID string) error {
+	update, err := inst.lockReferences()
+	if err != nil {
+		return err
+	}
+	if update != nil {
+		defer func() { _ = update.Close() }()
+	}
 	existing, err := agentcfg.LoadEntry(inst.storage, agentID)
 	if err != nil {
 		return err
@@ -142,21 +151,23 @@ func (inst *Installer) Install(ctx context.Context, agentID string) error {
 		return err
 	}
 
-	cfg, verification, err := inst.installResolved(ctx, agentID, manifest, resolved)
-	if err != nil {
+	register := func(cfg agentcfg.Config, verification *agentcfg.ArtifactVerification) error {
+		if resolved.Type == "binary" && len(existing.Config.Args) > 0 {
+			cfg.Args = append([]string{}, existing.Config.Args...)
+		}
+		existing.Config = installedConfig(existing.Config, cfg)
+		return inst.registerInstall(agentID, existing, manifest, verification)
+	}
+	if err := inst.installResolved(ctx, registryInstall{agentID, manifest, resolved}, register); err != nil {
 		return err
 	}
-
-	// 4. Register in Vault
-	if resolved.Type == "binary" && len(existing.Config.Args) > 0 {
-		cfg.Args = append([]string{}, existing.Config.Args...)
+	if update != nil {
+		return update.Set(agentID, nil)
 	}
-	entry := agentcfg.Entry{Config: cfg, Override: existing.Override}
-	if err := agentcfg.SaveEntry(inst.storage, agentID, entry); err != nil {
-		return err
-	}
+	return nil
+}
 
-	// 5. Save metadata
+func (inst *Installer) registerInstall(agentID string, entry agentcfg.Entry, manifest *AgentManifest, verification *agentcfg.ArtifactVerification) error {
 	meta := agentcfg.Meta{
 		ID:                   manifest.ID,
 		Name:                 manifest.Name,
@@ -170,63 +181,82 @@ func (inst *Installer) Install(ctx context.Context, agentID string) error {
 		DistTypes:            manifest.DistTypes(),
 		ArtifactVerification: verification,
 	}
-	return agentcfg.SaveMeta(inst.storage, agentID, meta)
+	return agentcfg.SaveInstallation(inst.storage, agentID, entry, meta)
 }
 
-func (inst *Installer) installResolved(ctx context.Context, agentID string, manifest *AgentManifest, resolved *ResolvedDist) (agentcfg.Config, *agentcfg.ArtifactVerification, error) {
+// installedConfig applies the distribution's launcher while retaining local
+// policy fields that still apply to the installed ACP provider.
+func installedConfig(previous, next agentcfg.Config) agentcfg.Config {
+	next.Active = previous.Active
+	next.EnvIsolation = previous.EnvIsolation
+	next.ProtocolVersion = previous.ProtocolVersion
+	next.SystemPrompt = previous.SystemPrompt
+	next.SystemPromptMode = previous.SystemPromptMode
+	return next
+}
+
+type installRegistration func(agentcfg.Config, *agentcfg.ArtifactVerification) error
+
+type registryInstall struct {
+	agentID  string
+	manifest *AgentManifest
+	dist     *ResolvedDist
+}
+
+func (inst *Installer) installResolved(ctx context.Context, plan registryInstall, register installRegistration) error {
+	manifest, resolved := plan.manifest, plan.dist
 	if resolved.Type == "binary" {
-		binaryPath, verification, err := inst.installBinary(ctx, manifest)
-		return agentcfg.Config{Command: binaryPath, Args: resolved.Args, Kind: "acp", Transport: "stdio"}, verification, err
+		return inst.installBinary(ctx, manifest, resolved.Args, register)
 	}
 	if resolved.Type != "npx" && resolved.Type != "uvx" {
-		return agentcfg.Config{}, nil, fmt.Errorf("unsupported distribution type: %s", resolved.Type)
+		return fmt.Errorf("unsupported distribution type: %s", resolved.Type)
 	}
 	if manifest.Distribution.Npx == nil || !agentidentity.IsCanonicalCodexPackage(manifest.Distribution.Npx.Package) {
-		inst.progressf("Registering %s agent '%s' (v%s) via %s\n", resolved.Type, manifest.ID, manifest.Version, resolved.Command)
-		return agentcfg.Config{
+		inst.progressf("Registering %s agent '%s' (v%s) via %s\n", resolved.Type, manifest.ID, manifest.Version, resolved.Type)
+		return register(agentcfg.Config{
 			Command: resolved.Command, Args: resolved.Args, Env: resolved.Env,
 			Kind: "acp", Transport: "stdio",
-		}, artifactVerificationNotApplicable(), nil
+		}, artifactVerificationNotApplicable())
 	}
-	target, err := agentinstall.AgentDir(inst.baseDir, agentID)
+	target, err := agentinstall.AgentDir(inst.baseDir, plan.agentID)
 	if err != nil {
-		return agentcfg.Config{}, nil, err
+		return err
 	}
-	cfg, err := agentinstall.InstallCanonicalCodex(ctx, agentinstall.Config{
+	return agentinstall.InstallCanonicalCodex(ctx, agentinstall.Config{
 		FS: inst.fs, Process: inst.proc, Target: target,
 		Package: manifest.Distribution.Npx.Package, Env: agentinstall.EnvSlice(manifest.Distribution.Npx.Env),
-	})
-	return cfg, artifactVerificationNotApplicable(), err
+	}, func(cfg agentcfg.Config) error { return register(cfg, artifactVerificationNotApplicable()) })
 }
 
-// installBinary handles the binary distribution flow: validate the launcher the
-// index names, download, verify, extract, resolve path.
-func (inst *Installer) installBinary(ctx context.Context, manifest *AgentManifest) (string, *agentcfg.ArtifactVerification, error) {
+// installBinary activates only a verified tree with its own launcher.
+func (inst *Installer) installBinary(ctx context.Context, manifest *AgentManifest, args []string, register installRegistration) error {
 	dist, err := inst.registry.ResolveDistribution(manifest)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
 	agentPath, err := agentinstall.AgentDir(inst.baseDir, manifest.ID)
 	if err != nil {
-		return "", nil, err
+		return err
 	}
-
-	// The launcher is resolved before the download: a cmd that escapes the
-	// agent directory costs no bytes and leaves nothing behind.
 	binaryPath, err := agentinstall.ResolveLauncherPath(agentPath, dist.Cmd)
 	if err != nil {
-		return "", nil, fmt.Errorf("refusing %s: %w", manifest.ID, err)
+		return fmt.Errorf("refusing %s: %w", manifest.ID, err)
 	}
 
-	verification, err := inst.fetchVerifiedArchive(ctx, manifest, agentPath, dist)
-	if err != nil {
-		return "", nil, err
-	}
-	if err := inst.requireExtractedLauncher(manifest.ID, dist.Cmd, binaryPath); err != nil {
-		return "", nil, err
-	}
-
-	return binaryPath, verification, nil
+	var verification *agentcfg.ArtifactVerification
+	cfg := agentcfg.Config{Command: binaryPath, Args: args, Kind: "acp", Transport: "stdio"}
+	return agentinstall.ReplaceDirectory(inst.fs, agentPath, func(staging string) error {
+		var extractErr error
+		verification, extractErr = inst.fetchVerifiedArchive(ctx, manifest, staging, dist)
+		if extractErr != nil {
+			return extractErr
+		}
+		stagedLauncher, err := agentinstall.ResolveLauncherPath(staging, dist.Cmd)
+		if err != nil {
+			return err
+		}
+		return inst.requireExtractedLauncher(manifest.ID, dist.Cmd, stagedLauncher)
+	}, func() error { return register(cfg, verification) })
 }
 
 // requireExtractedLauncher proves the launcher the index names really is inside
@@ -257,17 +287,13 @@ func (inst *Installer) fetchVerifiedArchive(ctx context.Context, manifest *Agent
 	}
 	defer cleanup()
 
-	// The digest gate runs before anything is written to the agent directory,
-	// so a rejected artifact leaves no half installation behind.
+	// Refuse a digest mismatch before extracting any bytes into staging.
 	verification, err := inst.verifyArtifact(manifest.ID, tmpFile, inst.registry.PlatformKey(), dist)
 	if err != nil {
 		return nil, err
 	}
 
 	inst.progressf("Extracting to %s...\n", agentPath)
-	if err := inst.fs.MkdirAll(agentPath, 0755); err != nil {
-		return nil, err
-	}
 	if err := inst.archive.Extract(tmpFile, agentPath); err != nil {
 		return nil, fmt.Errorf("extraction failed: %w", err)
 	}
@@ -298,6 +324,13 @@ func (inst *Installer) downloadArchive(ctx context.Context, agentID, version, ar
 
 // Uninstall removes the agent's files and its registration from the Vault.
 func (inst *Installer) Uninstall(_ context.Context, agentID string) error {
+	update, err := inst.lockReferences()
+	if err != nil {
+		return err
+	}
+	if update != nil {
+		defer func() { _ = update.Close() }()
+	}
 	// 1. Remove files
 	agentPath, err := agentinstall.AgentDir(inst.baseDir, agentID)
 	if err != nil {
@@ -316,10 +349,10 @@ func (inst *Installer) Uninstall(_ context.Context, agentID string) error {
 		return fmt.Errorf("failed to remove agent config: %w", err)
 	}
 	if err := agentcfg.DeleteMeta(inst.storage, agentID); err != nil {
-		slog.Warn("failed to delete agent metadata", "agent", agentID, "error", err)
+		return fmt.Errorf("failed to remove agent metadata: %w", err)
 	}
-	if err := inst.removeStoreReference(agentID); err != nil {
-		slog.Warn("failed to delete agent store reference", "agent", agentID, "error", err)
+	if update != nil {
+		return update.Set(agentID, nil)
 	}
 	return nil
 }

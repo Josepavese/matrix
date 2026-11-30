@@ -24,13 +24,13 @@ func (c *acpConversationClient) verifySandboxSessionCwd(reported, requested stri
 // terminate an unrelated sibling prompt or open the same provider state twice.
 func (r *Router) cachedLaunchMatches(key string, client middleware.ConversationClient) (bool, error) {
 	acp, ok := client.(*acpConversationClient)
-	if !ok || r.resolver == nil {
+	if r.resolver == nil {
 		return true, nil
 	}
 	agentID, _, args := splitClientCacheKeyParts(key)
 	endpoint, err := r.resolver.GetAgentEndpoint(agentID)
-	if err != nil {
-		return false, err
+	if err != nil || !ok {
+		return err == nil, err
 	}
 	resolved, err := agentlaunch.ResolveEndpoint(agentID, endpoint, args...)
 	if err != nil {

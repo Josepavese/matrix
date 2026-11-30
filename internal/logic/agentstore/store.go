@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/Josepavese/matrix/internal/middleware"
 )
 
 var errReadOnlyStore = errors.New("agent store is open read-only; reopen it with OpenPublisher to mutate it")
@@ -21,20 +23,45 @@ var ErrLayoutWritable = errors.New("agent store layout is writable by the curren
 type Store struct {
 	root     string
 	readOnly bool
+	locker   middleware.FileLocker
 }
 
 // OpenPublisher validates the root and creates missing layout directories with
 // private permissions. Existing directories retain the operator's access policy.
-func OpenPublisher(root, palHome string) (*Store, error) {
+func OpenPublisher(root, palHome string, locker middleware.FileLocker) (*Store, error) {
 	resolved, err := ValidateRoot(root, palHome)
 	if err != nil {
 		return nil, err
 	}
-	store := &Store{root: resolved}
+	if locker == nil {
+		return nil, fmt.Errorf("agent store publisher requires a filesystem lock provider")
+	}
+	store := &Store{root: resolved, locker: locker}
 	if err := store.ensureLayout(); err != nil {
 		return nil, err
 	}
 	return store, nil
+}
+
+// ErrMutationBusy means the operation may be retried after the current writer.
+var ErrMutationBusy = errors.New("another operation is updating the store or its references")
+
+func lockMutation(locker middleware.FileLocker, path string) (io.Closer, error) {
+	if locker == nil {
+		return nil, fmt.Errorf("agent store mutation requires a filesystem lock provider")
+	}
+	lease, err := locker.TryExclusiveFileLock(path)
+	if err != nil {
+		return nil, fmt.Errorf("lock agent store state at %s: %w", path, err)
+	}
+	if lease == nil {
+		return nil, fmt.Errorf("%w: %s", ErrMutationBusy, path)
+	}
+	return lease, nil
+}
+
+func (s *Store) lockMutation() (io.Closer, error) {
+	return lockMutation(s.locker, filepath.Join(s.tmpDir(), "mutation.lock"))
 }
 
 // OpenConsumer validates the root and the layout and then fails closed unless

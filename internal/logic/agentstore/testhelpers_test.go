@@ -130,7 +130,7 @@ func sampleGeneration() Generation {
 func newTestPublisher(t *testing.T) *Store {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "store")
-	store, err := OpenPublisher(root, "")
+	store, err := OpenPublisher(root, "", osfs.NewFSProvider())
 	if err != nil {
 		t.Fatalf("open publisher: %v", err)
 	}

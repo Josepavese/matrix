@@ -84,8 +84,10 @@ does not hold.
   registry index published and Matrix verified before extracting.
 - Publication is atomic: the tree is staged, sealed (write bits removed; launchers
   stay executable), manifested and renamed into place, and only then are the
-  metadata files written. Re-publishing the same generation is idempotent; a
-  different tree or different immutable fields under the same digest is refused.
+  metadata files written. The publisher and garbage collector share a
+  cross-process lock. A busy writer returns a retryable error. Re-publishing
+  the same generation is idempotent. A different tree or different immutable
+  fields under the same digest is refused.
 - `matrix agent store verify <digest> --store <root>` recomputes the tree manifest
   from the store and compares it exactly with the published one. This is an offline
   proof of the software's bytes; it does not need the network or the registry.
@@ -100,6 +102,13 @@ A store-backed install writes two small records, never software:
 - `<home>/configs/agent_references.json` maps agent id to that same reference, so
   garbage collection and a consumer backup can see which digests this home still
   needs without opening the Vault.
+
+Install and uninstall mutations share a per-home lock. The launcher and
+metadata are committed in one Vault transaction. During a store-backed update,
+the reference document protects both generations until the commit is observed.
+If the commit cannot be observed, retry the same install to resolve its reference
+against the Vault. The collector retains both generations while it is unresolved.
+Upgrade the collector before rolling out consumers that write pending references.
 
 Both are deliberately outside the software directory: a backup that keeps
 `configs/` and the Vault keeps everything needed to reinstall, and can drop
@@ -220,8 +229,9 @@ sizes, not from the size the deployment had before.
   software on its own.
 - **Garbage collection is deployment-coordinated.** `gc` trusts the `--home`
   paths it is given. A home whose reference file is not passed can have its
-  generation reclaimed; run `gc` dry first and keep the home list in the
-  deployment runbook. The empty-reference guard refuses `--apply` when the list
+  generation reclaimed. Run `gc` dry first, keep the home list in the deployment
+  runbook and quiesce reference-changing installs and uninstalls during
+  `gc --apply`. The empty-reference guard refuses `--apply` when the list
   yields no reference at all, but it cannot know about a home it was never told
   about.
 - **A store-backed home depends on the store being mounted.** If the store is

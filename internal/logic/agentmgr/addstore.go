@@ -33,7 +33,7 @@ func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot st
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
-	store, err := agentstore.OpenPublisher(storeRoot, inst.home)
+	store, err := agentstore.OpenPublisher(storeRoot, inst.home, inst.locker)
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
@@ -133,15 +133,7 @@ func (inst *Installer) InstallFromStore(ctx context.Context, agentID, storeRoot,
 	if err != nil {
 		return err
 	}
-	ref := agentstore.Reference{
-		Store: store.Root(), Digest: gen.Digest, TreeManifestSHA256: gen.TreeManifestSHA256,
-		Launcher: gen.Launcher, Version: gen.Version, Platform: gen.Platform, InstalledAt: time.Now().UTC(),
-	}
-	if err := agentstore.WriteReference(inst.home, agentID, ref); err != nil {
-		return err
-	}
-	if err := inst.saveStoreRecord(agentID, gen, launcher, ref); err != nil {
-		_ = agentstore.RemoveReference(inst.home, agentID)
+	if err := inst.saveStoreRecord(gen, store.Root(), launcher); err != nil {
 		return err
 	}
 	inst.progressf("Installed %s %s from store generation %s (launcher %s)\n", gen.AgentID, gen.Version, gen.Digest, launcher)
@@ -170,53 +162,64 @@ func storedLauncherPath(blobDir, launcher string) (string, error) {
 	return path, nil
 }
 
-// saveStoreRecord writes the Vault config and metadata that point the agent at
-// the store generation, keeping the operator override and the display metadata
-// the previous install recorded. The reference file is written by the caller
-// first: a stale reference only keeps generations alive, while a record without
-// its reference could be reclaimed by the store's garbage collector.
-func (inst *Installer) saveStoreRecord(agentID string, gen agentstore.Generation, launcher string, ref agentstore.Reference) error {
-	existing, err := agentcfg.LoadEntry(inst.storage, agentID)
+// saveStoreRecord protects both generations until the atomic Vault commit is
+// observed. An interrupted or uncertain commit leaves both safe from GC.
+func (inst *Installer) saveStoreRecord(gen agentstore.Generation, root, launcher string) error {
+	update, err := agentstore.LockReferences(inst.home, inst.locker)
 	if err != nil {
 		return err
 	}
-	meta, err := agentcfg.LoadMeta(inst.storage, agentID)
+	defer func() { _ = update.Close() }()
+
+	entry, err := agentcfg.LoadEntry(inst.storage, gen.AgentID)
 	if err != nil {
 		return err
 	}
-	cfg := agentcfg.Config{Command: launcher, Args: append([]string{}, gen.Args...), Kind: "acp", Transport: "stdio"}
-	entry := agentcfg.Entry{Config: cfg, Override: existing.Override}
-	if err := agentcfg.SaveEntry(inst.storage, agentID, entry); err != nil {
-		return fmt.Errorf("failed to register the store-backed agent record: %w", err)
+	meta, err := agentcfg.LoadMeta(inst.storage, gen.AgentID)
+	if err != nil {
+		return err
 	}
-	name := meta.Name
-	if name == "" {
-		name = agentID
+	previous := meta.Reference
+	meta = storeInstallMeta(meta, gen, root)
+	if err := update.Prepare(gen.AgentID, previous, *meta.Reference); err != nil {
+		return err
 	}
-	reference := agentcfg.ArtifactReference{
-		Store: ref.Store, Digest: ref.Digest, TreeManifestSHA256: ref.TreeManifestSHA256,
-		Launcher: ref.Launcher, Version: ref.Version, Platform: ref.Platform, InstalledAt: ref.InstalledAt,
+	entry.Config = installedConfig(entry.Config, agentcfg.Config{
+		Command: launcher, Args: append([]string{}, gen.Args...), Kind: "acp", Transport: "stdio",
+	})
+	if err := agentcfg.SaveInstallation(inst.storage, gen.AgentID, entry, meta); err != nil {
+		if errors.Is(err, agentcfg.ErrInstallationCommitUnknown) {
+			return err
+		}
+		return errors.Join(err, update.Set(gen.AgentID, previous))
 	}
-	created := agentcfg.Meta{
-		ID: agentID, Name: name, Version: gen.Version,
-		Description: meta.Description, Repository: gen.Repository, Website: meta.Website,
-		Authors: meta.Authors, License: gen.License, Icon: meta.Icon, DistTypes: meta.DistTypes,
-		ArtifactVerification: &agentcfg.ArtifactVerification{
-			Verified: true, Status: agentcfg.ArtifactVerified, Platform: gen.Platform,
-			Artifact: gen.Artifact, Expected: gen.Digest, Actual: gen.Digest, VerifiedAt: gen.PublishedAt,
-		},
-		Reference: &reference,
-	}
-	return agentcfg.SaveMeta(inst.storage, agentID, created)
+	return update.Set(gen.AgentID, meta.Reference)
 }
 
-// removeStoreReference drops the per-home store reference of an agent that is
-// being uninstalled. A home without a store reference is not an error: the agent
-// may have been installed as a per-home copy, whose files are gone with the
-// agent directory.
-func (inst *Installer) removeStoreReference(agentID string) error {
-	if strings.TrimSpace(inst.home) == "" {
-		return nil
+func storeInstallMeta(meta agentcfg.Meta, gen agentstore.Generation, root string) agentcfg.Meta {
+	meta.ID = gen.AgentID
+	if meta.Name == "" {
+		meta.Name = gen.AgentID
 	}
-	return agentstore.RemoveReference(inst.home, agentID)
+	meta.Version = gen.Version
+	meta.Repository = gen.Repository
+	meta.License = gen.License
+	meta.ArtifactVerification = &agentcfg.ArtifactVerification{
+		Verified: true, Status: agentcfg.ArtifactVerified, Platform: gen.Platform,
+		Artifact: gen.Artifact, Expected: gen.Digest, Actual: gen.Digest, VerifiedAt: gen.PublishedAt,
+	}
+	meta.Reference = &agentcfg.ArtifactReference{
+		Store: root, Digest: gen.Digest, TreeManifestSHA256: gen.TreeManifestSHA256,
+		Launcher: gen.Launcher, Version: gen.Version, Platform: gen.Platform, InstalledAt: time.Now().UTC(),
+	}
+	return meta
+}
+
+// lockReferences serializes local, store-backed and uninstall mutations to the
+// same PAL home. Installers without a PAL home have no reference document.
+func (inst *Installer) lockReferences() (*agentstore.ReferenceUpdate, error) {
+	if strings.TrimSpace(inst.home) == "" {
+		return nil, nil
+	}
+	return agentstore.LockReferences(inst.home, inst.locker)
 }

@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Josepavese/matrix/internal/providers/osfs"
 )
 
 func TestOpenPublisherCreatesPrivateLayout(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "store")
-	store, err := OpenPublisher(root, "")
+	store, err := OpenPublisher(root, "", osfs.NewFSProvider())
 	if err != nil {
 		t.Fatalf("open publisher: %v", err)
 	}
@@ -34,7 +36,7 @@ func TestOpenPublisherCreatesPrivateLayout(t *testing.T) {
 
 func TestOpenPublisherRejectsStoreInsidePalHome(t *testing.T) {
 	home := t.TempDir()
-	if _, err := OpenPublisher(filepath.Join(home, "store"), home); err == nil {
+	if _, err := OpenPublisher(filepath.Join(home, "store"), home, osfs.NewFSProvider()); err == nil {
 		t.Fatal("expected a store inside the PAL home to be rejected")
 	}
 }

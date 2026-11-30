@@ -134,6 +134,9 @@ func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoi
 	if err != nil {
 		return middleware.ProtocolEndpoint{}, errors.Join(middleware.ErrAgentNotFound, fmt.Errorf("agent %s configuration not found in registry: %w", agentID, err))
 	}
+	if !cfg.IsActive() {
+		return middleware.ProtocolEndpoint{}, fmt.Errorf("agent %s is configured but inactive", agentID)
+	}
 	endpoint := protocolEndpointFromAgentConfig(cfg)
 
 	// On-demand ACP stdio agents are spawned by the router.
@@ -147,10 +150,6 @@ func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoi
 			endpoint.Address = cfg.Command
 		}
 		return endpoint, nil
-	}
-
-	if !cfg.IsActive() {
-		return middleware.ProtocolEndpoint{}, fmt.Errorf("agent %s is configured but inactive", agentID)
 	}
 
 	if isRemoteACPEndpoint(cfg, endpoint) {

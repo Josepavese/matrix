@@ -1,11 +1,16 @@
 package agentmgr
 
 import (
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 	"github.com/Josepavese/matrix/internal/logic/memstore"
 	"github.com/Josepavese/matrix/internal/middleware"
+	"github.com/Josepavese/matrix/internal/providers/agents"
 )
 
 type executableDiscoveryOnly struct{ middleware.Process }
@@ -46,4 +51,42 @@ func TestStartAllDefersACPStdioAndReplacesPreviousStartupObservation(t *testing.
 	if err != nil || endpoint.Command != config.Command || endpoint.Transport != config.Transport {
 		t.Fatalf("first-use endpoint = %+v, %v", endpoint, err)
 	}
+}
+
+func TestDisabledAgentRejectsRoutingBeforeAndAfterClientWarmup(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "mock-agent")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	command := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "github.com/Josepavese/matrix/cmd/mock-agent")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("build mock agent: %v\n%s", err, output)
+	}
+
+	freezeRegistryTTL(t, 0)
+	storage := memstore.New()
+	const id = "fixture"
+	registerAgent(t, storage, id, binary, false)
+	registry, err := NewRegistry(nil, storage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := agents.NewRouter(NewSupervisor(nil, nil, storage, registry))
+	t.Cleanup(router.Close)
+	request := middleware.RouteRequest{AgentID: id, LogicalSessionID: "test", Message: "ping", WorkspacePath: t.TempDir()}
+	assertInactive := func() {
+		t.Helper()
+		_, _, _, _, err := router.Route(t.Context(), request)
+		if err == nil || !strings.Contains(err.Error(), "inactive") {
+			t.Fatalf("disabled route returned %v", err)
+		}
+	}
+	assertInactive()
+
+	registerAgent(t, storage, id, binary, true)
+	if text, _, _, _, err := router.Route(t.Context(), request); err != nil || text != "I am a mock agent responding via stdio." {
+		t.Fatalf("enabled route = %q, %v", text, err)
+	}
+	registerAgent(t, storage, id, binary, false)
+	assertInactive()
 }

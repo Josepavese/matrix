@@ -2,12 +2,30 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/Josepavese/matrix/internal/logic/agentlaunch"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
+
+type inactiveEndpointResolver struct{}
+
+func (inactiveEndpointResolver) GetAgentEndpoint(string) (middleware.ProtocolEndpoint, error) {
+	return middleware.ProtocolEndpoint{}, errors.New("agent is inactive")
+}
+
+type cachedA2AStub struct{ middleware.ConversationClient }
+
+func TestDisabledAgentRejectsCachedA2AClient(t *testing.T) {
+	router := NewRouter(inactiveEndpointResolver{})
+	t.Cleanup(router.Close)
+	key := clientCacheKey("remote", t.TempDir())
+	if usable, err := router.cachedLaunchMatches(key, cachedA2AStub{}); err == nil || usable {
+		t.Fatalf("cached A2A client survived disable: usable=%v, err=%v", usable, err)
+	}
+}
 
 func nonsandboxedLaunch(t *testing.T, env ...string) (middleware.ProtocolEndpoint, middleware.ProtocolEndpoint) {
 	t.Helper()

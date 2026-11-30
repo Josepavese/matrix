@@ -192,7 +192,11 @@ func TestInstallResolvedKeepsBinaryPlatformArgsForAFreshRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveAnyDistribution failed: %v", err)
 	}
-	cfg, _, err := installer.installResolved(context.Background(), "opencode", manifest, resolved)
+	var cfg agentcfg.Config
+	err = installer.installResolved(context.Background(), registryInstall{"opencode", manifest, resolved}, func(candidate agentcfg.Config, _ *agentcfg.ArtifactVerification) error {
+		cfg = candidate
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("installResolved failed: %v", err)
 	}

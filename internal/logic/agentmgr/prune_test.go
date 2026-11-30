@@ -1,6 +1,7 @@
 package agentmgr
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/Josepavese/matrix/internal/logic/agentinstall"
 	"github.com/Josepavese/matrix/internal/logic/agentstore"
 	"github.com/Josepavese/matrix/internal/middleware"
+	"github.com/Josepavese/matrix/internal/providers/osfs"
 )
 
 // savePrunableAgent records an agent whose software lives in a verified store
@@ -25,7 +27,7 @@ func savePrunableAgent(t *testing.T, storage middleware.Storage, home, baseDir s
 		ID: agentID, Version: fixture.generation.Version, DistTypes: []string{"binary"},
 		Reference: fixture.reference(),
 	})
-	if err := agentstore.WriteReference(home, agentID, agentstore.Reference{
+	if err := writeTestReference(home, agentID, agentcfg.ArtifactReference{
 		Store: fixture.root, Digest: fixture.digest, TreeManifestSHA256: fixture.generation.TreeManifestSHA256,
 		Launcher: fixture.generation.Launcher, Version: fixture.generation.Version, Platform: fixture.generation.Platform,
 	}); err != nil {
@@ -163,7 +165,7 @@ func TestPruneCopyWithNothingToReclaimKeepsTheReference(t *testing.T) {
 	fixture := publishStoreFixture(t, "stored", "2.5.0")
 	saveAgentEntry(t, storage, "stored", agentcfg.Config{Command: fixture.launcherPath()})
 	saveAgentMeta(t, storage, "stored", agentcfg.Meta{ID: "stored", Reference: fixture.reference()})
-	if err := agentstore.WriteReference(home, "stored", agentstore.Reference{Store: fixture.root, Digest: fixture.digest, Platform: fixture.generation.Platform}); err != nil {
+	if err := writeTestReference(home, "stored", agentcfg.ArtifactReference{Store: fixture.root, Digest: fixture.digest, Platform: fixture.generation.Platform}); err != nil {
 		t.Fatalf("WriteReference: %v", err)
 	}
 	result, err := installer.PruneCopy("stored", true)
@@ -176,5 +178,33 @@ func TestPruneCopyWithNothingToReclaimKeepsTheReference(t *testing.T) {
 	references, err := agentstore.ReadReferences(home)
 	if err != nil || references.Agents["stored"].Digest != fixture.digest {
 		t.Fatalf("a no-op prune removed the store reference: %+v err=%v", references.Agents, err)
+	}
+}
+
+func writeTestReference(home, agentID string, ref agentcfg.ArtifactReference) error {
+	update, err := agentstore.LockReferences(home, osfs.NewFSProvider())
+	if err != nil {
+		return err
+	}
+	return errors.Join(update.Set(agentID, &ref), update.Close())
+}
+
+func TestPruneCopyRefusesToRemoveTheConfiguredLocalLauncher(t *testing.T) {
+	installer, vault, home, baseDir := newReadSideInstaller(t, "")
+	fixture := publishStoreFixture(t, "stored", "2.5.0")
+	agentDir, _ := savePrunableAgent(t, vault, home, baseDir, fixture)
+	launcher := filepath.Join(agentDir, "agent-bin")
+	saveAgentEntry(t, vault, "stored", agentcfg.Config{Command: launcher})
+
+	result, err := installer.PruneCopy("stored", true)
+	if err == nil || result.Removed || !strings.Contains(err.Error(), "configured launcher does not match") {
+		t.Fatalf("prune with stale store reference = %+v, %v", result, err)
+	}
+	if _, err := os.Stat(launcher); err != nil {
+		t.Fatalf("prune removed the configured launcher: %v", err)
+	}
+	verified, err := installer.VerifyInstalled([]string{"stored"})
+	if err != nil || len(verified) != 1 || verified[0].Verified {
+		t.Fatalf("stale store reference certified the local launcher: %+v, %v", verified, err)
 	}
 }

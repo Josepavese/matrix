@@ -54,6 +54,12 @@ func (s *Store) PublishArchive(arch middleware.Archive, archivePath, digest stri
 	if err := verifyArchiveDigest(archivePath, digest); err != nil {
 		return Generation{}, err
 	}
+	lease, err := s.lockMutation()
+	if err != nil {
+		return Generation{}, err
+	}
+	defer func() { _ = lease.Close() }()
+
 	g.Digest = digest
 	existing, err := s.MatchGeneration(g)
 	if !errors.Is(err, ErrGenerationMissing) {
@@ -74,7 +80,7 @@ func (s *Store) publishStaged(arch middleware.Archive, archivePath, digest strin
 	if err != nil {
 		return Generation{}, fmt.Errorf("create publish staging in %s: %w", s.tmpDir(), err)
 	}
-	defer func() { _ = os.RemoveAll(staging) }()
+	defer func() { _ = removeStagingTree(staging) }()
 	if err := arch.Extract(archivePath, staging); err != nil {
 		return Generation{}, fmt.Errorf("extract artifact archive: %w", err)
 	}
@@ -82,7 +88,7 @@ func (s *Store) publishStaged(arch middleware.Archive, archivePath, digest strin
 	if err != nil {
 		return Generation{}, err
 	}
-	if err := s.commitTree(staging, digest); err != nil {
+	if err := s.commitTree(staging, digest, manifest); err != nil {
 		return Generation{}, err
 	}
 	if err := writeJSONAtomic(s.manifestPath(digest), manifest, mode); err != nil {
@@ -146,6 +152,8 @@ func requireSameGeneration(existing, incoming Generation) error {
 		{"artifact", existing.Artifact, incoming.Artifact},
 		{"digest", existing.Digest, incoming.Digest},
 		{"launcher", existing.Launcher, incoming.Launcher},
+		{"license", existing.License, incoming.License},
+		{"repository", existing.Repository, incoming.Repository},
 	} {
 		if field[1] != field[2] {
 			changes = append(changes, fmt.Sprintf("%s (%q -> %q)", field[0], field[1], field[2]))
@@ -243,11 +251,16 @@ func sealTreeContents(tree string) error {
 	})
 }
 
-func (s *Store) commitTree(staging, digest string) error {
+func (s *Store) commitTree(staging, digest string, manifest Manifest) error {
 	target := filepath.Join(s.blobsDir(), digest)
 	if err := os.Rename(staging, target); err != nil {
 		if _, statErr := os.Lstat(target); statErr != nil {
 			return fmt.Errorf("commit generation %s: %w", digest, err)
+		}
+		// An interrupted publish can leave the tree in place before its
+		// metadata is visible. Reuse it only if it matches the verified archive.
+		if err := VerifyTree(target, manifest); err != nil {
+			return fmt.Errorf("verify interrupted publication %s: %w", digest, err)
 		}
 	}
 	if err := os.Chmod(target, 0o555); err != nil {

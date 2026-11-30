@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 
@@ -53,9 +54,10 @@ type VerifyResult struct {
 // method, with which remedy, and whether the result survives the store being
 // modified after the check.
 type storeProof struct {
-	Method  string
-	Remedy  string
-	Durable bool
+	Method   string
+	Remedy   string
+	Launcher string
+	Durable  bool
 }
 
 // VerifyInstalled verifies the installed software of the named agents. An empty
@@ -116,7 +118,7 @@ func (inst *Installer) verifyInstalledAgent(agentID string, registered map[strin
 		return VerifyResult{ID: agentID, Method: VerifyMethodRecordedEvidence, Detail: fmt.Sprintf("cannot read the agent metadata: %v", err)}
 	}
 	if meta.Reference != nil {
-		return inst.verifyStoreCopy(agentID, meta.Reference)
+		return inst.verifyStoreCopy(agentID, entry.Config.Command, meta.Reference)
 	}
 	return inst.verifyRecordedEvidence(agentID, entry.Config.Command, meta)
 }
@@ -126,10 +128,10 @@ func (inst *Installer) verifyInstalledAgent(agentID string, registered map[strin
 // a guarantee. A store this user can write is still measured, because "the store
 // role is wrong" and "the bytes are wrong" are different facts that need
 // different remedies, but the match is reported as a point-in-time observation.
-func (inst *Installer) verifyStoreCopy(agentID string, ref *agentcfg.ArtifactReference) VerifyResult {
+func (inst *Installer) verifyStoreCopy(agentID, launcher string, ref *agentcfg.ArtifactReference) VerifyResult {
 	store, err := agentstore.OpenConsumer(ref.Store, inst.home)
 	if err == nil {
-		return proveStoreGeneration(store, agentID, ref, storeProof{Method: VerifyMethodStoreTree, Durable: true})
+		return proveStoreGeneration(store, agentID, ref, storeProof{Method: VerifyMethodStoreTree, Launcher: launcher, Durable: true})
 	}
 	if !errors.Is(err, agentstore.ErrLayoutWritable) {
 		return VerifyResult{
@@ -147,7 +149,7 @@ func (inst *Installer) verifyStoreCopy(agentID string, ref *agentcfg.ArtifactRef
 			Remedy: storeRoleRemedy,
 		}
 	}
-	return proveStoreGeneration(inspection, agentID, ref, storeProof{Method: VerifyMethodStoreWritable, Remedy: storeRoleRemedy})
+	return proveStoreGeneration(inspection, agentID, ref, storeProof{Method: VerifyMethodStoreWritable, Remedy: storeRoleRemedy, Launcher: launcher})
 }
 
 // proveStoreGeneration proves the generation a reference names: it must be
@@ -165,6 +167,10 @@ func proveStoreGeneration(store *agentstore.Store, agentID string, ref *agentcfg
 		result.Detail = fmt.Sprintf("store generation %s failed tree verification: %v", ref.Digest, err)
 		return result
 	}
+	if err := verifyStoreLauncher(store, generation, agentID, proof.Launcher); err != nil {
+		result.Detail = err.Error()
+		return result
+	}
 	if ref.TreeManifestSHA256 != "" && generation.TreeManifestSHA256 != ref.TreeManifestSHA256 {
 		result.Detail = fmt.Sprintf("store generation %s records tree manifest %s, but the agent reference names %s; the generation is not the one that was installed", generation.Digest, generation.TreeManifestSHA256, ref.TreeManifestSHA256)
 		return result
@@ -176,6 +182,24 @@ func proveStoreGeneration(store *agentstore.Store, agentID string, ref *agentcfg
 	result.Verified = true
 	result.Detail = fmt.Sprintf("store generation %s verified against its recorded tree manifest %s", generation.Digest, generation.TreeManifestSHA256)
 	return result
+}
+
+func verifyStoreLauncher(store *agentstore.Store, generation agentstore.Generation, agentID, configured string) error {
+	if generation.AgentID != agentID {
+		return fmt.Errorf("store generation %s belongs to agent %q", generation.Digest, generation.AgentID)
+	}
+	tree, err := store.BlobDir(generation.Digest)
+	if err != nil {
+		return err
+	}
+	launcher, err := storedLauncherPath(tree, generation.Launcher)
+	if err != nil {
+		return err
+	}
+	if filepath.Clean(configured) != launcher {
+		return fmt.Errorf("configured launcher does not match store generation %s", generation.Digest)
+	}
+	return nil
 }
 
 // verifyRecordedEvidence reports what the per-home install recorded. It checks

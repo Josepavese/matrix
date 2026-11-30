@@ -52,3 +52,25 @@ func TestStorageServiceReportsRawEncryptionCounts(t *testing.T) {
 		t.Fatalf("unexpected encryption counts: %+v", reply)
 	}
 }
+
+func TestStorageServiceSetBatchRequiresTokenBeforeWriting(t *testing.T) {
+	store := memstore.New()
+	service := NewStorageService(store, "runtime-secret")
+	args := &runtimebroker.StorageArgs{Values: map[string][]byte{"agent.a": []byte("config"), "agent.b": []byte("metadata")}}
+	reply := &runtimebroker.StorageReply{}
+	if err := service.SetBatch(args, reply); !errors.Is(err, ErrInvalidBrokerToken) {
+		t.Fatalf("expected token rejection, got %v", err)
+	}
+	if keys, err := store.List("agent."); err != nil || len(keys) != 0 {
+		t.Fatalf("refused transaction wrote keys %v, %v", keys, err)
+	}
+	args.Token = "runtime-secret"
+	if err := service.SetBatch(args, reply); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range args.Values {
+		if got, err := store.Get(key); err != nil || string(got) != string(want) {
+			t.Fatalf("committed %s = %q, %v", key, got, err)
+		}
+	}
+}

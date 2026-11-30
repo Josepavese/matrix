@@ -34,11 +34,15 @@ func TestSmoke_InstalledCanonicalCodexAppliesFullAccessPolicy(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	cfg, err := agentinstall.InstallCanonicalCodex(ctx, agentinstall.Config{
+	var cfg agentcfg.Config
+	err := agentinstall.InstallCanonicalCodex(ctx, agentinstall.Config{
 		FS:      osfs.NewFSProvider(),
 		Process: execprovider.NewProvider(),
 		Target:  filepath.Join(t.TempDir(), "codex"),
 		Package: packageRef,
+	}, func(candidate agentcfg.Config) error {
+		cfg = candidate
+		return nil
 	})
 	if err != nil {
 		t.Fatalf("install canonical Codex: %v", err)

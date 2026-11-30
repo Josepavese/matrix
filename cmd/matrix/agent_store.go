@@ -9,6 +9,7 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/agentstore"
 	"github.com/Josepavese/matrix/internal/logic/matrixhome"
+	"github.com/Josepavese/matrix/internal/providers/osfs"
 	"github.com/spf13/cobra"
 )
 
@@ -222,7 +223,7 @@ func collectStoreGC(root, home string, refs agentstore.RefSet, apply bool) ([]ag
 		}
 		return pending, bytes, nil
 	}
-	store, err := agentstore.OpenPublisher(root, home)
+	store, err := agentstore.OpenPublisher(root, home, osfs.NewFSProvider())
 	if err != nil {
 		return nil, 0, err
 	}

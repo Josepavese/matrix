@@ -55,6 +55,11 @@ func (s *Store) GC(refs RefSet) ([]Pending, int64, error) {
 	if s.readOnly {
 		return nil, 0, errReadOnlyStore
 	}
+	lease, err := s.lockMutation()
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = lease.Close() }()
 	pending, err := s.Reclaimable(refs)
 	if err != nil {
 		return nil, 0, err
@@ -124,12 +129,16 @@ func (s *Store) cleanStaging(maxAge time.Duration) error {
 			continue
 		}
 		staging := filepath.Join(s.tmpDir(), entry.Name())
-		_ = makeTreeWritable(staging)
-		if err := os.RemoveAll(staging); err != nil {
+		if err := removeStagingTree(staging); err != nil {
 			return fmt.Errorf("remove abandoned publish staging %s: %w", staging, err)
 		}
 	}
 	return nil
+}
+
+func removeStagingTree(path string) error {
+	_ = makeTreeWritable(path)
+	return os.RemoveAll(path)
 }
 
 func (s *Store) blobBytes(digest string) (int64, error) {

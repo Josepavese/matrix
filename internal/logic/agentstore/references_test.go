@@ -1,15 +1,19 @@
 package agentstore
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Josepavese/matrix/internal/logic/agentcfg"
+	"github.com/Josepavese/matrix/internal/providers/osfs"
 	"time"
 )
 
-func sampleReference(store, digest, version string) Reference {
-	return Reference{
+func sampleReference(store, digest, version string) agentcfg.ArtifactReference {
+	return agentcfg.ArtifactReference{
 		Store:              store,
 		Digest:             digest,
 		TreeManifestSHA256: hexDigest("d"),
@@ -40,10 +44,10 @@ func TestWriteReferenceMergesAndPreservesOthers(t *testing.T) {
 	home := t.TempDir()
 	alpha := sampleReference("/store", hexDigest("a"), "1.0.0")
 	beta := sampleReference("/store", hexDigest("b"), "2.0.0")
-	if err := WriteReference(home, "alpha", alpha); err != nil {
+	if err := writeTestReference(home, "alpha", alpha); err != nil {
 		t.Fatalf("write alpha: %v", err)
 	}
-	if err := WriteReference(home, "beta", beta); err != nil {
+	if err := writeTestReference(home, "beta", beta); err != nil {
 		t.Fatalf("write beta: %v", err)
 	}
 
@@ -60,7 +64,7 @@ func TestWriteReferenceMergesAndPreservesOthers(t *testing.T) {
 
 	updated := alpha
 	updated.Version = "1.5.0"
-	if err := WriteReference(home, "alpha", updated); err != nil {
+	if err := writeTestReference(home, "alpha", updated); err != nil {
 		t.Fatalf("update alpha: %v", err)
 	}
 	refs, err = ReadReferences(home)
@@ -83,7 +87,7 @@ func TestWriteReferenceUsesPrivatePermissions(t *testing.T) {
 		t.Skip("unix permission bits are required")
 	}
 	home := t.TempDir()
-	if err := WriteReference(home, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
+	if err := writeTestReference(home, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
 		t.Fatalf("write reference: %v", err)
 	}
 	info, err := os.Stat(ReferencePath(home))
@@ -104,19 +108,19 @@ func TestWriteReferenceUsesPrivatePermissions(t *testing.T) {
 
 func TestRemoveReference(t *testing.T) {
 	home := t.TempDir()
-	if err := RemoveReference(home, "absent"); err != nil {
+	if err := removeTestReference(home, "absent"); err != nil {
 		t.Fatalf("removing an absent reference must not fail: %v", err)
 	}
 	if _, err := os.Stat(ReferencePath(home)); !os.IsNotExist(err) {
 		t.Fatalf("removing an absent reference created a file: %v", err)
 	}
-	if err := WriteReference(home, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
+	if err := writeTestReference(home, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
 		t.Fatalf("write alpha: %v", err)
 	}
-	if err := WriteReference(home, "beta", sampleReference("/store", hexDigest("b"), "2.0.0")); err != nil {
+	if err := writeTestReference(home, "beta", sampleReference("/store", hexDigest("b"), "2.0.0")); err != nil {
 		t.Fatalf("write beta: %v", err)
 	}
-	if err := RemoveReference(home, "alpha"); err != nil {
+	if err := removeTestReference(home, "alpha"); err != nil {
 		t.Fatalf("remove alpha: %v", err)
 	}
 	refs, err := ReadReferences(home)
@@ -126,7 +130,7 @@ func TestRemoveReference(t *testing.T) {
 	if len(refs.Agents) != 1 || refs.Agents["beta"].Digest != hexDigest("b") {
 		t.Fatalf("references after remove = %+v", refs.Agents)
 	}
-	if err := RemoveReference(home, "alpha"); err != nil {
+	if err := removeTestReference(home, "alpha"); err != nil {
 		t.Fatalf("removing an already absent entry must not fail: %v", err)
 	}
 }
@@ -146,13 +150,13 @@ func TestReadReferencesRejectsMalformedJSON(t *testing.T) {
 }
 
 func TestWriteReferenceRejectsEmptyHome(t *testing.T) {
-	if err := WriteReference("", "alpha", Reference{}); err == nil {
+	if err := writeTestReference("", "alpha", agentcfg.ArtifactReference{}); err == nil {
 		t.Fatal("expected an empty PAL home to be rejected")
 	}
-	if err := WriteReference(t.TempDir(), "", Reference{}); err == nil {
+	if err := writeTestReference(t.TempDir(), "", agentcfg.ArtifactReference{}); err == nil {
 		t.Fatal("expected an empty agent id to be rejected")
 	}
-	if err := RemoveReference("", "alpha"); err == nil {
+	if err := removeTestReference("", "alpha"); err == nil {
 		t.Fatal("expected an empty PAL home to be rejected on removal")
 	}
 	if _, err := ReadReferences(""); err == nil {
@@ -164,13 +168,13 @@ func TestLoadRefSetUnion(t *testing.T) {
 	firstHome := t.TempDir()
 	secondHome := t.TempDir()
 	emptyHome := t.TempDir()
-	if err := WriteReference(firstHome, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
+	if err := writeTestReference(firstHome, "alpha", sampleReference("/store", hexDigest("a"), "1.0.0")); err != nil {
 		t.Fatalf("write alpha: %v", err)
 	}
-	if err := WriteReference(secondHome, "beta", sampleReference("/store", hexDigest("b"), "2.0.0")); err != nil {
+	if err := writeTestReference(secondHome, "beta", sampleReference("/store", hexDigest("b"), "2.0.0")); err != nil {
 		t.Fatalf("write beta: %v", err)
 	}
-	if err := WriteReference(secondHome, "no-digest", sampleReference("/store", "", "2.1.0")); err != nil {
+	if err := writeTestReference(secondHome, "no-digest", sampleReference("/store", "", "2.1.0")); err != nil {
 		t.Fatalf("write empty digest: %v", err)
 	}
 
@@ -200,4 +204,20 @@ func TestLoadRefSetRejectsUnreadableHome(t *testing.T) {
 	if _, err := LoadRefSet([]string{home}); err == nil {
 		t.Fatal("expected malformed references to fail the ref set load")
 	}
+}
+
+func writeTestReference(home, agentID string, ref agentcfg.ArtifactReference) error {
+	return setTestReference(home, agentID, &ref)
+}
+
+func removeTestReference(home, agentID string) error {
+	return setTestReference(home, agentID, nil)
+}
+
+func setTestReference(home, agentID string, ref *agentcfg.ArtifactReference) error {
+	update, err := LockReferences(home, osfs.NewFSProvider())
+	if err != nil {
+		return err
+	}
+	return errors.Join(update.Set(agentID, ref), update.Close())
 }

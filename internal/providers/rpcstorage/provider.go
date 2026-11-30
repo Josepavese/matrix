@@ -35,6 +35,10 @@ func (p *Provider) Set(key string, value []byte) error {
 	return p.call("Storage.Set", runtimebroker.StorageArgs{Key: key, Value: value}, &runtimebroker.StorageReply{})
 }
 
+func (p *Provider) SetBatch(values map[string][]byte) error {
+	return p.call("Storage.SetBatch", runtimebroker.StorageArgs{Values: values}, &runtimebroker.StorageReply{})
+}
+
 func (p *Provider) Delete(key string) error {
 	return p.call("Storage.Delete", runtimebroker.StorageArgs{Key: key}, &runtimebroker.StorageReply{})
 }

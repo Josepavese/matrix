@@ -2,11 +2,15 @@ package agentstore
 
 import (
 	"archive/tar"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Josepavese/matrix/internal/middleware"
+	"github.com/Josepavese/matrix/internal/providers/osfs"
 )
 
 func TestPublishArchiveHappyPath(t *testing.T) {
@@ -182,6 +186,89 @@ func TestPublishArchiveRejectsImmutabilityConflict(t *testing.T) {
 			}
 		})
 	}
+}
+
+type blockedArchive struct {
+	middleware.Archive
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockedArchive) Extract(src, dst string) error {
+	close(b.entered)
+	<-b.release
+	return b.Archive.Extract(src, dst)
+}
+
+func TestConcurrentPublishRejectsAnImmutableConflict(t *testing.T) {
+	first := newTestPublisher(t)
+	second, err := OpenPublisher(first.Root(), "", osfs.NewFSProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")
+	writeTestTarGz(t, archive, launcherEntries())
+	digest := digestOfFile(t, archive)
+	extractor := blockedArchive{testArchiver(), make(chan struct{}), make(chan struct{})}
+	result := make(chan error, 1)
+	go func() {
+		_, err := first.PublishArchive(extractor, archive, digest, sampleGeneration())
+		result <- err
+	}()
+	defer func() {
+		if extractor.release != nil {
+			close(extractor.release)
+			<-result
+		}
+	}()
+	select {
+	case <-extractor.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("publisher did not reach extraction")
+	}
+	conflict := sampleGeneration()
+	conflict.Version = "2.0.0"
+	if _, err := second.PublishArchive(testArchiver(), archive, digest, conflict); !errors.Is(err, ErrMutationBusy) {
+		t.Fatalf("concurrent publish was not refused: %v", err)
+	}
+	if _, _, err := second.GC(nil); !errors.Is(err, ErrMutationBusy) {
+		t.Fatalf("GC acquired a store with an active publisher: %v", err)
+	}
+	close(extractor.release)
+	extractor.release = nil
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.PublishArchive(testArchiver(), archive, digest, conflict); err == nil || !strings.Contains(err.Error(), "immutable") {
+		t.Fatalf("retry modified immutable metadata: %v", err)
+	}
+	expected := sampleGeneration()
+	expected.Digest = digest
+	gen, err := second.MatchGeneration(expected)
+	if err != nil || gen.Version != expected.Version {
+		t.Fatalf("original metadata = %+v, %v", gen, err)
+	}
+}
+
+func TestPublishRefusesUnverifiedTreeFromInterruptedPublication(t *testing.T) {
+	store := newTestPublisher(t)
+	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")
+	writeTestTarGz(t, archive, launcherEntries())
+	digest := digestOfFile(t, archive)
+	leftover := filepath.Join(store.blobsDir(), digest)
+	if err := os.Mkdir(leftover, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(leftover, "opencode"), []byte("different launcher"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.PublishArchive(testArchiver(), archive, digest, sampleGeneration()); err == nil || !strings.Contains(err.Error(), "verify interrupted publication") {
+		t.Fatalf("unverified old tree was accepted: %v", err)
+	}
+	if _, err := store.Get(digest); !errors.Is(err, ErrGenerationMissing) {
+		t.Fatalf("unverified tree became visible: %v", err)
+	}
+	assertNoStagingLeftovers(t, store)
 }
 
 func TestPublishArchiveRefusesTamperedExistingGeneration(t *testing.T) {
@@ -390,7 +477,9 @@ func assertNoStagingLeftovers(t *testing.T, store *Store) {
 	if err != nil {
 		t.Fatalf("read staging: %v", err)
 	}
-	if len(entries) != 0 {
-		t.Fatalf("%d staging directories left behind", len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			t.Errorf("staging directory %s left behind", entry.Name())
+		}
 	}
 }

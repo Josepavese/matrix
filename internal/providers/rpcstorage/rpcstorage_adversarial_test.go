@@ -55,6 +55,18 @@ func (b *broker) Set(args runtimebroker.StorageArgs, _ *runtimebroker.StorageRep
 	return nil
 }
 
+func (b *broker) SetBatch(args runtimebroker.StorageArgs, _ *runtimebroker.StorageReply) error {
+	if err := b.record(args.Token); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for key, val := range args.Values {
+		b.data[key] = val
+	}
+	return nil
+}
+
 func (b *broker) Delete(args runtimebroker.StorageArgs, _ *runtimebroker.StorageReply) error {
 	if err := b.record(args.Token); err != nil {
 		return err
@@ -135,6 +147,15 @@ func TestProviderRoundTripAndTokenPropagation(t *testing.T) {
 	if string(value) != "payload" {
 		t.Fatalf("round trip returned %q", value)
 	}
+	if err := provider.SetBatch(map[string][]byte{"run:1": []byte("updated"), "metadata:1": []byte("new")}); err != nil {
+		t.Fatalf("set batch: %v", err)
+	}
+	for key, want := range map[string]string{"run:1": "updated", "metadata:1": "new"} {
+		got, err := provider.Get(key)
+		if err != nil || string(got) != want {
+			t.Fatalf("get %s after batch = %q, %v", key, got, err)
+		}
+	}
 	keys, err := provider.List("run:")
 	if err != nil {
 		t.Fatalf("list: %v", err)
@@ -155,7 +176,7 @@ func TestProviderRoundTripAndTokenPropagation(t *testing.T) {
 
 	impl.mu.Lock()
 	defer impl.mu.Unlock()
-	if len(impl.tokens) != 5 {
+	if len(impl.tokens) != 8 {
 		t.Fatalf("expected one token per call, got %d", len(impl.tokens))
 	}
 	for i, token := range impl.tokens {

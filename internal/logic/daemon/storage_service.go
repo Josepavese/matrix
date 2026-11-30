@@ -35,6 +35,17 @@ func (s *StorageService) Set(args *runtimebroker.StorageArgs, _ *runtimebroker.S
 	return s.store.Set(args.Key, args.Value)
 }
 
+func (s *StorageService) SetBatch(args *runtimebroker.StorageArgs, _ *runtimebroker.StorageReply) error {
+	if err := s.authorize(args); err != nil {
+		return err
+	}
+	store, ok := s.store.(middleware.AtomicStorage)
+	if !ok {
+		return errors.New("atomic vault updates are unavailable")
+	}
+	return store.SetBatch(args.Values)
+}
+
 func (s *StorageService) Delete(args *runtimebroker.StorageArgs, _ *runtimebroker.StorageReply) error {
 	if err := s.authorize(args); err != nil {
 		return err

@@ -10,6 +10,11 @@ type Storage interface {
 	List(prefix string) ([]string, error)
 }
 
+// AtomicStorage commits a group of sets as a single transaction.
+type AtomicStorage interface {
+	SetBatch(values map[string][]byte) error
+}
+
 // RawEncryptionInspector reports encrypted versus plaintext values without
 // exposing their raw contents.
 type RawEncryptionInspector interface {

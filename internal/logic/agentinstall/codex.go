@@ -27,38 +27,32 @@ type npmInstall struct {
 	pkg     string
 }
 
-func InstallCanonicalCodex(ctx context.Context, cfg Config) (agentcfg.Config, error) {
+func InstallCanonicalCodex(ctx context.Context, cfg Config, register func(agentcfg.Config) error) error {
 	nodePath, npmPath, err := runtimes(cfg.Process)
 	if err != nil {
-		return agentcfg.Config{}, err
+		return err
 	}
-	staging := cfg.Target + ".installing"
-	if err := prepareStaging(cfg.FS, staging); err != nil {
-		return agentcfg.Config{}, err
-	}
-	defer func() { _ = cfg.FS.RemoveAll(staging) }()
-
 	fmt.Printf("Installing canonical Codex ACP provider '%s' into %s\n", cfg.Package, cfg.Target)
-	if err := installPackage(ctx, npmInstall{process: cfg.Process, npmPath: npmPath, staging: staging, pkg: cfg.Package}); err != nil {
-		return agentcfg.Config{}, err
-	}
 	relativeScript := filepath.Join("node_modules", "@agentclientprotocol", "codex-acp", "dist", "index.js")
-	if _, err := cfg.FS.Stat(filepath.Join(staging, relativeScript)); err != nil {
-		return agentcfg.Config{}, fmt.Errorf("canonical Codex ACP entrypoint missing after install: %w", err)
-	}
-	if err := swapDir(cfg.FS, cfg.Target, staging); err != nil {
-		return agentcfg.Config{}, err
-	}
 	env := agentcfg.UpsertEnv(cfg.Env, agentlaunch.CodexPolicyContractEnv, agentlaunch.CodexPolicyContractV1)
 	// This provider's launch contract also carries the configuration keys its
 	// wrapper accepts, so a per-run setting is validated against what the
 	// installed provider declares instead of against the agent's name.
 	env = agentcfg.UpsertEnv(env, agentlaunch.ConfigKeysEnv,
 		agentlaunch.ConfigKeyList(agentlaunch.ModelReasoningEffortKey))
-	return agentcfg.Config{
+	installation := agentcfg.Config{
 		Command: nodePath, Args: []string{filepath.Join(cfg.Target, relativeScript)},
 		Env: env, Kind: "acp", Transport: "stdio",
-	}, nil
+	}
+	return ReplaceDirectory(cfg.FS, cfg.Target, func(staging string) error {
+		if err := installPackage(ctx, npmInstall{process: cfg.Process, npmPath: npmPath, staging: staging, pkg: cfg.Package}); err != nil {
+			return err
+		}
+		if _, err := cfg.FS.Stat(filepath.Join(staging, relativeScript)); err != nil {
+			return fmt.Errorf("canonical Codex ACP entrypoint missing after install: %w", err)
+		}
+		return nil
+	}, func() error { return register(installation) })
 }
 
 func runtimes(proc middleware.Process) (string, string, error) {
@@ -76,13 +70,6 @@ func runtimes(proc middleware.Process) (string, string, error) {
 	return nodePath, npmPath, nil
 }
 
-func prepareStaging(fs middleware.FS, staging string) error {
-	if err := fs.RemoveAll(staging); err != nil {
-		return err
-	}
-	return fs.MkdirAll(staging, 0o755)
-}
-
 func installPackage(ctx context.Context, install npmInstall) error {
 	result, err := install.process.ExecSeparate(ctx, middleware.CommandSpec{
 		Runner: install.npmPath, Args: []string{"install", "--prefix", install.staging, "--no-audit", "--no-fund", install.pkg},
@@ -98,25 +85,6 @@ func installPackage(ctx context.Context, install npmInstall) error {
 		detail = trimOutput(string(append(result.Stderr, result.Stdout...)))
 	}
 	return fmt.Errorf("canonical Codex ACP npm install failed with exit code %d: %s", exitCode(result), detail)
-}
-
-func swapDir(fs middleware.FS, target, staging string) error {
-	backup := target + ".previous"
-	_ = fs.RemoveAll(backup)
-	_, statErr := fs.Stat(target)
-	if statErr == nil {
-		if err := fs.Rename(target, backup); err != nil {
-			return fmt.Errorf("failed to stage existing agent install: %w", err)
-		}
-	}
-	if err := fs.Rename(staging, target); err != nil {
-		if statErr == nil {
-			_ = fs.Rename(backup, target)
-		}
-		return fmt.Errorf("failed to activate agent install: %w", err)
-	}
-	_ = fs.RemoveAll(backup)
-	return nil
 }
 
 func exitCode(result *middleware.ExecResult) int {

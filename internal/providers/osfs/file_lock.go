@@ -26,3 +26,7 @@ func TryExclusiveFileLock(path string) (io.Closer, error) {
 	}
 	return exclusiveFileLock{file: file}, nil
 }
+
+func (*FSProvider) TryExclusiveFileLock(path string) (io.Closer, error) {
+	return TryExclusiveFileLock(path)
+}

@@ -356,7 +356,7 @@ func TestResolveStoreGenerationNamesThePublishCommand(t *testing.T) {
 	registry := startFakeRegistry(t, publishRealDigest)
 	installer, _, home, _ := newStoreInstaller(t, registry.registryURL())
 	storeRoot := t.TempDir()
-	publisher, err := agentstore.OpenPublisher(storeRoot, home)
+	publisher, err := agentstore.OpenPublisher(storeRoot, home, osfs.NewFSProvider())
 	if err != nil {
 		t.Fatalf("OpenPublisher failed: %v", err)
 	}

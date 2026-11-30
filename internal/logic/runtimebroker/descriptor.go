@@ -24,10 +24,11 @@ type Descriptor struct {
 }
 
 type StorageArgs struct {
-	Key    string `json:"key,omitempty"`
-	Prefix string `json:"prefix,omitempty"`
-	Value  []byte `json:"value,omitempty"`
-	Token  string `json:"token"`
+	Key    string            `json:"key,omitempty"`
+	Prefix string            `json:"prefix,omitempty"`
+	Value  []byte            `json:"value,omitempty"`
+	Values map[string][]byte `json:"values,omitempty"`
+	Token  string            `json:"token"`
 }
 
 type StorageReply struct {

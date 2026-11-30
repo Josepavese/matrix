@@ -139,42 +139,48 @@ func (p *Provider) Get(key string) ([]byte, error) {
 	return val, nil
 }
 
-// Set stores a value by key
+// Set stores a value by key.
 func (p *Provider) Set(key string, val []byte) error {
+	return p.setValues(map[string][]byte{key: val}, key)
+}
+
+// SetBatch encrypts and writes every value in one Bolt transaction.
+func (p *Provider) SetBatch(values map[string][]byte) error {
+	return p.setValues(values, "batch")
+}
+
+func (p *Provider) setValues(values map[string][]byte, label string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	encrypted, err := vaultsec.EncryptBytes(key, val)
-	if err != nil {
-		return &middleware.Error{
-			Code:    "ERR_VAULT_ENCRYPT",
-			Message: fmt.Sprintf("Failed to encrypt key: %s", key),
-			Op:      "bolt.Set",
-			Err:     err,
-		}
-	}
-
-	err = p.db.Update(func(tx *bbolt.Tx) error {
-		b := tx.Bucket(defaultBucket)
-		if b == nil {
+	sealed := make(map[string][]byte, len(values))
+	for key, val := range values {
+		encrypted, err := vaultsec.EncryptBytes(key, val)
+		if err != nil {
 			return &middleware.Error{
-				Code:    "ERR_VAULT_CORRUPT",
-				Message: "Default bucket not found",
-				Op:      "bolt.Set",
+				Code: "ERR_VAULT_ENCRYPT", Message: fmt.Sprintf("Failed to encrypt key: %s", key), Op: "bolt.Set", Err: err,
 			}
 		}
-		return b.Put([]byte(key), encrypted)
-	})
-
-	if err != nil {
-		return &middleware.Error{
-			Code:    "ERR_VAULT_SET",
-			Message: fmt.Sprintf("Failed to set key: %s", key),
-			Op:      "bolt.Set",
-			Err:     err,
-		}
+		sealed[key] = encrypted
 	}
 
+	err := p.db.Update(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket(defaultBucket)
+		if bucket == nil {
+			return &middleware.Error{Code: "ERR_VAULT_CORRUPT", Message: "Default bucket not found", Op: "bolt.Set"}
+		}
+		for key, encrypted := range sealed {
+			if err := bucket.Put([]byte(key), encrypted); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return &middleware.Error{
+			Code: "ERR_VAULT_SET", Message: fmt.Sprintf("Failed to set key: %s", label), Op: "bolt.Set", Err: err,
+		}
+	}
 	return nil
 }
 

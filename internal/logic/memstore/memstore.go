@@ -28,11 +28,15 @@ func (m *Storage) Get(key string) ([]byte, error) {
 }
 
 func (m *Storage) Set(key string, val []byte) error {
+	return m.SetBatch(map[string][]byte{key: val})
+}
+
+func (m *Storage) SetBatch(values map[string][]byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([]byte, len(val))
-	copy(out, val)
-	m.data[key] = out
+	for key, val := range values {
+		m.data[key] = append([]byte{}, val...)
+	}
 	return nil
 }
 

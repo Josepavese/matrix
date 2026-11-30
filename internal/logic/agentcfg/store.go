@@ -3,6 +3,7 @@ package agentcfg
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -13,6 +14,10 @@ import (
 
 // KeyPrefix is the vault key prefix for agent configuration entries.
 const KeyPrefix = "agent.config."
+
+// ErrInstallationCommitUnknown means the write failed and its effect could
+// not be read back. The caller must retain the previous and candidate assets.
+var ErrInstallationCommitUnknown = errors.New("installation commit outcome is unknown")
 
 // Override holds runtime overrides for an agent.
 type Override struct {
@@ -97,6 +102,42 @@ func SaveEntry(storage middleware.Storage, agentID string, entry Entry) error {
 		return fmt.Errorf("failed to store agent entry for %s: %w", agentID, err)
 	}
 	return nil
+}
+
+// SaveInstallation commits the launcher and its matching metadata together.
+func SaveInstallation(storage middleware.Storage, agentID string, entry Entry, meta Meta) error {
+	atomic, ok := storage.(middleware.AtomicStorage)
+	if !ok {
+		return fmt.Errorf("atomic agent installation requires transactional storage")
+	}
+	configData, err := json.Marshal(entry)
+	if err != nil {
+		return fmt.Errorf("encode agent entry for %s: %w", agentID, err)
+	}
+	metaData, err := json.Marshal(meta)
+	if err != nil {
+		return fmt.Errorf("encode agent metadata for %s: %w", agentID, err)
+	}
+	values := map[string][]byte{Key(agentID): configData, MetaKey(agentID): metaData}
+	if err := atomic.SetBatch(values); err != nil {
+		return observeInstallation(storage, values, fmt.Errorf("commit installation for %s: %w", agentID, err))
+	}
+	return nil
+}
+
+func observeInstallation(storage middleware.Storage, values map[string][]byte, commitErr error) error {
+	matches := true
+	for key, expected := range values {
+		actual, err := storage.Get(key)
+		if err != nil {
+			return errors.Join(ErrInstallationCommitUnknown, commitErr, err)
+		}
+		matches = matches && bytes.Equal(actual, expected)
+	}
+	if matches {
+		return nil
+	}
+	return commitErr
 }
 
 // Load reads only the Override portion for an agent.

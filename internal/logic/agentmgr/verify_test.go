@@ -29,13 +29,13 @@ func publishStoreFixture(t *testing.T, agentID, version string) storeFixture {
 
 	home := t.TempDir()
 	root := filepath.Join(t.TempDir(), "agent-store")
-	publisher, err := agentstore.OpenPublisher(root, home)
+	publisher, err := agentstore.OpenPublisher(root, home, osfs.NewFSProvider())
 	if err != nil {
 		t.Fatalf("OpenPublisher: %v", err)
 	}
 	archive := testArtifactFiles(t, map[string]string{
 		"bin/agent-bin": "#!/bin/sh\nexit 0\n",
-		"share/data":    "fixture-data\n",
+		"share/data":    "fixture-data " + version + "\n",
 	})
 	digest := sha256Hex(archive)
 	archivePath := filepath.Join(t.TempDir(), "artifact.tar.gz")
