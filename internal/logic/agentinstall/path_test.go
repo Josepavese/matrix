@@ -28,7 +28,7 @@ func TestAgentDirValidatesAgentID(t *testing.T) {
 func TestAgentTempArchiveValidatesPathTokens(t *testing.T) {
 	tempDir := filepath.Join(t.TempDir(), "tmp")
 
-	got, err := TempArchive(tempDir, "opencode", "1.2.3", "https://example.test/agent.tar.gz")
+	got, err := TempArchive(tempDir, "opencode", "1.2.3", "https://example.test/agent.tar.gz?download=1#notes")
 	if err != nil {
 		t.Fatalf("valid temp archive rejected: %v", err)
 	}

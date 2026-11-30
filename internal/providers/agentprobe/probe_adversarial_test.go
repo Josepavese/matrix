@@ -19,7 +19,7 @@ func TestACPInitializeReportsAnUnreachableProvider(t *testing.T) {
 		Transport: "stdio",
 		Command:   "/nonexistent/matrix-probe-target",
 	}
-	err := ACPInitialize(context.Background(), endpoint)
+	_, err := ACPInitializeVersion(context.Background(), endpoint)
 	if err == nil {
 		t.Fatal("probing a missing command must fail")
 	}
@@ -43,7 +43,7 @@ func TestACPInitializeReportsAnUnreachableProvider(t *testing.T) {
 func TestACPInitializeRefusesACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := ACPInitialize(ctx, middleware.ProtocolEndpoint{
+	_, err := ACPInitializeVersion(ctx, middleware.ProtocolEndpoint{
 		Kind:      middleware.ProtocolKindACP,
 		Transport: "stdio",
 		Command:   "/bin/sh",

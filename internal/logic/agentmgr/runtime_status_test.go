@@ -11,7 +11,7 @@ import (
 	execprovider "github.com/Josepavese/matrix/internal/providers/exec"
 )
 
-func TestBuildRuntimeReportUsesBoundedProbeStateForOnDemandAgent(t *testing.T) {
+func TestBuildRuntimeReportUsesRecordedStateForOnDemandAgent(t *testing.T) {
 	active := true
 	input := inspectInput{
 		AgentID: "codex", Installed: true,
@@ -34,20 +34,14 @@ func TestBuildRuntimeReportUsesBoundedProbeStateForOnDemandAgent(t *testing.T) {
 // the status says so — and says nothing more: the warning states that nothing has
 // been seen running, and the report carries no pid, address or timestamp, which
 // is what an observation would have left behind.
-//
-// The word is ready_on_demand and not ready for exactly that reason: "I start it
-// when you ask" is not "I watched it run", and an operator reading this status
-// must not feel authorised to believe the second. The other half of the guard
-// stays where an apply really is missing: a transport the runtime does not start
-// per run keeps its pending_apply and its remedy.
 func TestBuildRuntimeReportSaysServedOnDemandWithoutClaimingItWasObserved(t *testing.T) {
 	report := buildRuntimeReport(inspectInput{
 		AgentID: "codex", Installed: true,
 		Config: AgentConfig{Command: "codex-acp", Kind: "acp", Transport: "stdio"},
 	}, nil)
 
-	if report.Status != "ready_on_demand" {
-		t.Fatalf("runtime status = %q, want ready_on_demand for an agent the run path starts per run", report.Status)
+	if report.Status != "deferred_on_demand" {
+		t.Fatalf("runtime status = %q, want deferred_on_demand for an agent the run path starts per run", report.Status)
 	}
 	if report.Status == "running" {
 		t.Fatal("an agent nobody has observed was reported as running")
@@ -105,8 +99,8 @@ func TestBuildRuntimeReportForOneAgentReportsTheRegisteredState(t *testing.T) {
 	if report.AgentID != "mimo" {
 		t.Fatalf("report is about %q", report.AgentID)
 	}
-	if report.Status != "ready_on_demand" {
-		t.Fatalf("runtime status = %q, want ready_on_demand for a registered agent the runtime has not observed", report.Status)
+	if report.Status != "deferred_on_demand" {
+		t.Fatalf("runtime status = %q, want deferred_on_demand for a registered agent the runtime has not observed", report.Status)
 	}
 	if len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "nothing has been observed running yet") {
 		t.Fatalf("the status of an unobserved agent does not say so: %q", report.Warnings)

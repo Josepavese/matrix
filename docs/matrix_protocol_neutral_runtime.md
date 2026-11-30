@@ -328,9 +328,9 @@ Auth and callbacks:
 Readiness:
 
 - `matrix bootstrap doctor` reports `system_configured`, active agents, and setup guidance before traffic is sent;
-- `matrix agent doctor <id>` reports effective protocol endpoint data, keeps the lightweight `--help` command probe, and performs the same bounded ACP `initialize` handshake used by the daemon;
+- `matrix agent doctor <id>` reports effective protocol endpoint data and runs an explicit, bounded ACP stdio `initialize` check with the command probe;
 - ACP stdio handshake fields include `provider_handshake_ok`, `provider_status`, `provider_handshake_error`, and safe `provider_handshake_diagnostics` such as exit code and sanitized stderr;
-- the daemon performs this bounded handshake in its own service environment before persisting `ready_on_demand`; failed initialization is persisted as `initialize_failed` and becomes a readiness warning;
+- daemon startup reports installed ACP stdio agents as `deferred_on_demand`. These agents launch and initialize when the router first needs them. There are zero ACP stdio startup probes to drain. The status identifies the launch policy; the first request reports initializer failures with the provider's typed diagnostic;
 - doctor rejects retired Codex provider metadata and directs operators to
   `matrix install codex`, which resolves the canonical `codex-acp` registry
   entry inside the Matrix PAL.

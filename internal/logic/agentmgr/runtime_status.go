@@ -10,7 +10,10 @@ import (
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
-const runtimeStatePrefix = "runtime.agent."
+const (
+	runtimeStatePrefix     = "runtime.agent."
+	deferredOnDemandStatus = "deferred_on_demand"
+)
 
 // RuntimeState holds the persisted runtime status for a single agent.
 type RuntimeState struct {
@@ -210,25 +213,12 @@ func buildRuntimeReport(input inspectInput, canDial func(string) bool) AgentRunt
 	return report
 }
 
-// reportUnobservedOnDemand describes an active, installed agent the runtime has
-// no record for.
-//
-// An ACP agent over stdio is started by the run that needs it, so there is no
-// apply to wait for and sending the operator to restart the daemon sends them to
-// fix something that is not broken. The status becomes the runtime's own word for
-// that arrangement, and it is deliberately NOT a claim of readiness: the warning
-// says nothing has been observed running, and the report carries no pid, no
-// address and no timestamp — the traces an observation would have left. What was
-// removed is the false remedy, not the guard: a recorded observation still
-// decides the status, and a failed one is still reported as it happened, which is
-// the invariant that a provider unable to complete its handshake is never
-// declared ready.
-//
-// Every other on-demand protocol keeps waiting for an apply. Nothing here claims
-// a transport it has not been measured on.
+// reportUnobservedOnDemand describes an active registration without an
+// observation or startup record. ACP stdio can serve the first request
+// through the router immediately. Other endpoints still need runtime apply.
 func reportUnobservedOnDemand(report AgentRuntimeReport, endpoint middleware.ProtocolEndpoint) AgentRuntimeReport {
 	if endpoint.Kind == middleware.ProtocolKindACP && endpoint.Transport == "stdio" {
-		report.Status = "ready_on_demand"
+		report.Status = deferredOnDemandStatus
 		report.Warnings = append(report.Warnings,
 			"served on demand: the runtime starts this agent when a run arrives; nothing has been observed running yet")
 		return report

@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	maxFastCrashes       = 5
-	fastCrashWindow      = 5 * time.Second
-	onDemandProbeTimeout = 60 * time.Second
+	maxFastCrashes  = 5
+	fastCrashWindow = 5 * time.Second
 )
 
 // AgentProcess tracks a running agent child process
@@ -46,18 +45,12 @@ type Supervisor struct {
 	net      middleware.Network
 	store    middleware.Storage
 	registry *Registry
-	probe    func(context.Context, middleware.ProtocolEndpoint) error
 
 	mu       sync.RWMutex
 	running  map[string]*AgentProcess
 	lifetime context.Context
 	watching map[string]chan struct{}
 	failed   map[string]bool
-}
-
-// SetOnDemandProbe configures the daemon-owned bounded readiness handshake.
-func (s *Supervisor) SetOnDemandProbe(probe func(context.Context, middleware.ProtocolEndpoint) error) {
-	s.probe = probe
 }
 
 // NewSupervisor instantiates the APM.
@@ -71,7 +64,7 @@ func NewSupervisor(proc middleware.Process, netprov middleware.Network, store mi
 	}
 }
 
-// StartAll reads the registry and starts all installed/enabled agents.
+// StartAll starts supervised agents and records the on-demand configuration.
 func (s *Supervisor) StartAll(ctx context.Context) error {
 	log := slog.With("component", "agent_supervisor")
 	s.mu.Lock()
@@ -91,12 +84,12 @@ func (s *Supervisor) StartAll(ctx context.Context) error {
 			s.startSupervised(ctx, log, agentID, cfg)
 			continue
 		}
-		s.startOnDemand(ctx, log, agentID, cfg)
+		s.recordOnDemand(log, agentID, cfg)
 	}
 	return nil
 }
 
-func (s *Supervisor) startOnDemand(ctx context.Context, log *slog.Logger, agentID string, cfg AgentConfig) {
+func (s *Supervisor) recordOnDemand(log *slog.Logger, agentID string, cfg AgentConfig) {
 	endpoint := protocolEndpointFromAgentConfig(cfg)
 	resolved, policyErr := agentlaunch.ResolveEndpoint(agentID, endpoint)
 	if policyErr != nil {
@@ -114,12 +107,11 @@ func (s *Supervisor) startOnDemand(ctx context.Context, log *slog.Logger, agentI
 		log.Warn("agent not found in path, skipping supervision", "event", "agent_missing", "agent", agentID, "command", cfg.Command)
 		return
 	}
-	if endpoint.Kind == middleware.ProtocolKindACP && endpoint.Transport == "stdio" && s.probe != nil {
-		s.persistRuntimeState(log, RuntimeState{AgentID: agentID, Protocol: string(endpoint.Kind), Mode: runtimeMode(endpoint), Status: "probing"})
-		go s.probeOnDemand(ctx, log, agentID, endpoint)
-		return
+	status := "ready_on_demand"
+	if endpoint.Kind == middleware.ProtocolKindACP && endpoint.Transport == "stdio" {
+		status = deferredOnDemandStatus
 	}
-	s.persistRuntimeState(log, RuntimeState{AgentID: agentID, Protocol: string(endpoint.Kind), Mode: runtimeMode(endpoint), Status: "ready_on_demand"})
+	s.persistRuntimeState(log, RuntimeState{AgentID: agentID, Protocol: string(endpoint.Kind), Mode: runtimeMode(endpoint), Status: status})
 	log.Info("agent is on-demand, skipping background supervision", "event", "agent_on_demand", "agent", agentID, "protocol_kind", endpoint.Kind, "transport", endpoint.Transport)
 }
 

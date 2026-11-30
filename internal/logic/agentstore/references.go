@@ -70,7 +70,7 @@ func WriteReference(palHome, agentID string, ref Reference) error {
 	if err := os.MkdirAll(filepath.Dir(ReferencePath(home)), 0o700); err != nil {
 		return fmt.Errorf("create agent reference directory: %w", err)
 	}
-	return writeJSONAtomic(ReferencePath(home), refs)
+	return writeJSONAtomic(ReferencePath(home), refs, privateMetadataMode)
 }
 
 // RemoveReference deletes agentID's reference. Removing an entry that is not
@@ -88,7 +88,7 @@ func RemoveReference(palHome, agentID string) error {
 		return nil
 	}
 	delete(refs.Agents, agentID)
-	return writeJSONAtomic(ReferencePath(home), refs)
+	return writeJSONAtomic(ReferencePath(home), refs, privateMetadataMode)
 }
 
 // LoadRefSet unions the digests referenced by every given PAL home.

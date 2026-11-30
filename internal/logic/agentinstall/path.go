@@ -2,6 +2,8 @@ package agentinstall
 
 import (
 	"fmt"
+	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -32,7 +34,11 @@ func TempArchive(tempDir, agentID, version, archiveURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	target := filepath.Join(tempDir, fmt.Sprintf("matrix-agent-%s-%s%s", agentID, version, archiveExt(archiveURL)))
+	parsed, err := url.Parse(archiveURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid artifact URL")
+	}
+	target := filepath.Join(tempDir, fmt.Sprintf("matrix-agent-%s-%s%s", agentID, version, archiveExt(parsed.Path)))
 	rel, err := filepath.Rel(tempDir, target)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("temporary archive path escapes temp directory")
@@ -48,12 +54,12 @@ func safePathToken(label, value string) (string, error) {
 	return value, nil
 }
 
-func archiveExt(url string) string {
-	lower := strings.ToLower(url)
+func archiveExt(archivePath string) string {
+	lower := strings.ToLower(archivePath)
 	for _, ext := range []string{".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".txz", ".zip"} {
 		if strings.HasSuffix(lower, ext) {
 			return ext
 		}
 	}
-	return filepath.Ext(url)
+	return path.Ext(archivePath)
 }

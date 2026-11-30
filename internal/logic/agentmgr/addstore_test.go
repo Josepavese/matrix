@@ -176,6 +176,31 @@ func TestPublishToStoreRefusesIndexWithoutDigest(t *testing.T) {
 	}
 }
 
+func TestPublishToStoreVerifiesArchiveWithQuery(t *testing.T) {
+	registry := startFakeRegistry(t, publishRealDigest)
+	installer, _, home, tempDir := newStoreInstaller(t, registry.registryURL()+"?download=1")
+	root := t.TempDir()
+	generation, err := installer.PublishToStore(t.Context(), "opencode", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generation.Digest != registry.digest || !strings.HasSuffix(generation.Artifact, ".tar.gz?download=1") {
+		t.Fatalf("unexpected generation: %+v", generation)
+	}
+	sealStore(t, root)
+	store, err := agentstore.OpenConsumer(root, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Verify(registry.digest); err != nil {
+		t.Fatal(err)
+	}
+	if registry.downloads.Load() != 1 {
+		t.Fatalf("archive requests = %d, want one", registry.downloads.Load())
+	}
+	assertTemporaryDownloadRemoved(t, tempDir)
+}
+
 func TestPublishToStoreRefusesMismatchedDigest(t *testing.T) {
 	registry := startFakeRegistry(t, publishWrongDigest)
 	installer, _, _, _ := newStoreInstaller(t, registry.registryURL())

@@ -88,6 +88,40 @@ func TestPublishArchivePreservesLauncherVerbatim(t *testing.T) {
 	}
 }
 
+func TestPublishArchiveAppliesDirectoryReaderPolicyToEachGeneration(t *testing.T) {
+	if !supportsUnixPermissions() {
+		t.Skip("POSIX mode bits")
+	}
+	store := newTestPublisher(t)
+	if err := os.Chmod(store.generationsDir(), os.ModeSetgid|0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, contents := range []string{"first", "second"} {
+		entries := launcherEntries()
+		entries = append(entries, archiveEntry{name: "payload", mode: 0o644, body: contents})
+		_, digest, _ := publishTarGz(t, store, entries)
+		for _, path := range []string{store.generationPath(digest), store.manifestPath(digest)} {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm() != 0o640 {
+				t.Fatalf("metadata %s has permissions %04o, want 0640", path, info.Mode().Perm())
+			}
+		}
+		if err := store.Verify(digest); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := os.Stat(store.tmpDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("staging directory has permissions %04o, want 0700", info.Mode().Perm())
+	}
+}
+
 func TestPublishArchiveIsIdempotent(t *testing.T) {
 	store := newTestPublisher(t)
 	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")

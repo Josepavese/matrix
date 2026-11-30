@@ -3,10 +3,12 @@ package agentmgr
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
 	"github.com/Josepavese/matrix/internal/logic/agentidentity"
@@ -249,16 +251,11 @@ func (inst *Installer) fetchVerifiedArchive(ctx context.Context, manifest *Agent
 	if err := inst.registry.validateArtifactURL(dist.Archive); err != nil {
 		return nil, err
 	}
-	tmpFile, err := agentinstall.TempArchive(inst.fs.TempDir(), manifest.ID, manifest.Version, dist.Archive)
+	tmpFile, cleanup, err := inst.downloadArchive(ctx, manifest.ID, manifest.Version, dist.Archive)
 	if err != nil {
 		return nil, err
 	}
-
-	inst.progressf("Downloading %s %s from %s...\n", manifest.ID, manifest.Version, dist.Archive)
-	if err := inst.net.Download(ctx, dist.Archive, tmpFile); err != nil {
-		return nil, fmt.Errorf("download failed: %w", err)
-	}
-	defer func() { _ = inst.fs.RemoveAll(tmpFile) }()
+	defer cleanup()
 
 	// The digest gate runs before anything is written to the agent directory,
 	// so a rejected artifact leaves no half installation behind.
@@ -276,6 +273,27 @@ func (inst *Installer) fetchVerifiedArchive(ctx context.Context, manifest *Agent
 	}
 
 	return verification, nil
+}
+
+// Each download owns a private directory even when another caller is fetching
+// the same agent and version. The original URL is passed to the HTTP provider.
+func (inst *Installer) downloadArchive(ctx context.Context, agentID, version, archiveURL string) (string, func(), error) {
+	path, err := agentinstall.TempArchive(inst.fs.TempDir(), agentID, version, archiveURL)
+	if err != nil {
+		return "", nil, err
+	}
+	dir := filepath.Join(filepath.Dir(path), "matrix-agent-"+rand.Text())
+	if err := inst.fs.MkdirAll(dir, 0o700); err != nil {
+		return "", nil, fmt.Errorf("create download staging: %w", err)
+	}
+	cleanup := func() { _ = inst.fs.RemoveAll(dir) }
+	target := filepath.Join(dir, filepath.Base(path))
+	inst.progressf("Downloading %s %s from %s...\n", agentID, version, archiveURL)
+	if err := inst.net.Download(ctx, archiveURL, target); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("download failed: %w", err)
+	}
+	return target, cleanup, nil
 }
 
 // Uninstall removes the agent's files and its registration from the Vault.

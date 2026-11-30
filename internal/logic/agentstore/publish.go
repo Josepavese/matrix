@@ -15,6 +15,8 @@ import (
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
+const privateMetadataMode = 0o600
+
 // Generation is the immutable metadata of one published artifact tree.
 type Generation struct {
 	SchemaVersion      int       `json:"schema_version"`
@@ -61,6 +63,13 @@ func (s *Store) PublishArchive(arch middleware.Archive, archivePath, digest stri
 }
 
 func (s *Store) publishStaged(arch middleware.Archive, archivePath, digest string, g Generation) (Generation, error) {
+	info, err := os.Stat(s.generationsDir())
+	if err != nil {
+		return Generation{}, fmt.Errorf("inspect generation permissions: %w", err)
+	}
+	// Create both records in the policy directory so setgid inheritance
+	// assigns its group. Only the directory's reader bits carry over.
+	mode := privateMetadataMode | info.Mode().Perm()&0o044
 	staging, err := os.MkdirTemp(s.tmpDir(), "publish-"+digest+"-")
 	if err != nil {
 		return Generation{}, fmt.Errorf("create publish staging in %s: %w", s.tmpDir(), err)
@@ -76,10 +85,10 @@ func (s *Store) publishStaged(arch middleware.Archive, archivePath, digest strin
 	if err := s.commitTree(staging, digest); err != nil {
 		return Generation{}, err
 	}
-	if err := writeJSONAtomic(s.manifestPath(digest), manifest); err != nil {
+	if err := writeJSONAtomic(s.manifestPath(digest), manifest, mode); err != nil {
 		return Generation{}, err
 	}
-	if err := writeJSONAtomic(s.generationPath(digest), g); err != nil {
+	if err := writeJSONAtomic(s.generationPath(digest), g, mode); err != nil {
 		return Generation{}, err
 	}
 	return g, nil
@@ -247,7 +256,7 @@ func (s *Store) commitTree(staging, digest string) error {
 	return nil
 }
 
-func writeJSONAtomic(filePath string, value any) error {
+func writeJSONAtomic(filePath string, value any, mode os.FileMode) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", filepath.Base(filePath), err)
@@ -264,6 +273,11 @@ func writeJSONAtomic(filePath string, value any) error {
 	closeErr := temp.Close()
 	if writeErr != nil || syncErr != nil || closeErr != nil {
 		return fmt.Errorf("write %s: %w", filepath.Base(filePath), errors.Join(writeErr, syncErr, closeErr))
+	}
+	if mode != privateMetadataMode {
+		if err := os.Chmod(tempName, mode); err != nil {
+			return fmt.Errorf("set reader permissions on %s: %w", filepath.Base(filePath), err)
+		}
 	}
 	if err := os.Rename(tempName, filePath); err != nil {
 		return fmt.Errorf("replace %s: %w", filePath, err)

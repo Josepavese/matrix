@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcfg"
-	"github.com/Josepavese/matrix/internal/logic/agentinstall"
 	"github.com/Josepavese/matrix/internal/logic/agentstore"
 )
 
@@ -42,15 +41,11 @@ func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot st
 	if !errors.Is(err, agentstore.ErrGenerationMissing) {
 		return existing, err
 	}
-	tmpFile, err := agentinstall.TempArchive(inst.fs.TempDir(), expected.AgentID, expected.Version, expected.Artifact)
+	tmpFile, cleanup, err := inst.downloadArchive(ctx, expected.AgentID, expected.Version, expected.Artifact)
 	if err != nil {
 		return agentstore.Generation{}, err
 	}
-	defer func() { _ = inst.fs.RemoveAll(tmpFile) }()
-	inst.progressf("Downloading %s %s from %s...\n", expected.AgentID, expected.Version, expected.Artifact)
-	if err := inst.net.Download(ctx, expected.Artifact, tmpFile); err != nil {
-		return agentstore.Generation{}, fmt.Errorf("download failed: %w", err)
-	}
+	defer cleanup()
 	return store.PublishArchive(inst.archive, tmpFile, expected.Digest, expected)
 }
 

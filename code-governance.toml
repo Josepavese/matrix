@@ -283,7 +283,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-11-15: the supervisor exposes the client-owned system prompt through the
 # same registry read as the endpoint, so the prompt cannot be paired with a
 # different configuration. Measured 2103; no other budget is relaxed.
-"internal/logic/agentstore" = 1050
+# 2026-11-30: new generation records inherit the store directory's reader policy.
+"internal/logic/agentstore" = 1060
 "internal/logic/agentmgr" = 2103
 # 2026-07-22: ACP message identity and structured final/progress projection add
 # lossless messageId/phase handling without provider-text heuristics. 2026-07-19:

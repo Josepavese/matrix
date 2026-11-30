@@ -10,14 +10,6 @@ import (
 	"github.com/Josepavese/matrix/pkg/zedacp"
 )
 
-// ACPInitialize verifies that a stdio provider completes initialization on the
-// generation it is configured to negotiate. It is the supervisor-facing form;
-// the doctor uses ACPInitializeVersion to report which generation answered.
-func ACPInitialize(ctx context.Context, endpoint middleware.ProtocolEndpoint) error {
-	_, err := ACPInitializeVersion(ctx, endpoint)
-	return err
-}
-
 // ACPInitializeVersion verifies the ACP initialize handshake and returns the
 // generation the peer agreed to. An empty configured version negotiates the
 // highest generation Matrix supports; a configured pin restricts the request,

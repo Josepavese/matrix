@@ -87,34 +87,18 @@ func launchedChildArgv(t *testing.T, store middleware.Storage, recordPath string
 	// under internal/logic may not import it, so the launch here is the plain
 	// exec of exactly what PrepareStdio handed over.
 	child := exec.CommandContext(ctx, command, args...)
-	if err := child.Start(); err != nil {
-		t.Fatalf("launching the installed agent failed: %v", err)
-	}
-	argv := waitForRecordedArgv(t, recordPath)
-	if err := child.Wait(); err != nil {
+	if err := child.Run(); err != nil {
 		t.Fatalf("the launched agent exited with %v", err)
 	}
-	return argv
+	return readRecordedArgv(t, recordPath)
 }
 
-// waitForRecordedArgv polls for the child's record. The child is a process, so
-// the write is the only signal that the launch happened; the deadline makes a
-// launch that never recorded anything a failure instead of an empty read.
-func waitForRecordedArgv(t *testing.T, recordPath string) []string {
+func readRecordedArgv(t *testing.T, recordPath string) []string {
 	t.Helper()
 
-	deadline := time.Now().Add(10 * time.Second)
-	var raw []byte
-	for time.Now().Before(deadline) {
-		content, err := os.ReadFile(recordPath)
-		if err == nil {
-			raw = content
-			break
-		}
-		time.Sleep(2 * time.Millisecond)
-	}
-	if raw == nil {
-		t.Fatalf("the launched agent never recorded its argv at %s", recordPath)
+	raw, err := os.ReadFile(recordPath)
+	if err != nil {
+		t.Fatalf("read the launched agent's argv: %v", err)
 	}
 
 	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")

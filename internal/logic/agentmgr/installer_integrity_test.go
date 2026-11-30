@@ -85,8 +85,12 @@ func startFakeRegistryWithArgs(t *testing.T, publication digestPublication, cmd 
 	mux.HandleFunc("/registry.json", func(w http.ResponseWriter, r *http.Request) {
 		// The artifact URL is derived from the request host so the index and
 		// the download always share the loopback base URL.
+		archive := "/artifact.tar.gz"
+		if r.URL.Query().Get("download") == "1" {
+			archive = "/query" + archive + "?download=1"
+		}
 		entry := map[string]any{
-			"archive": "http://" + r.Host + "/artifact.tar.gz",
+			"archive": "http://" + r.Host + archive,
 			"cmd":     cmd,
 			"args":    args,
 		}
@@ -107,9 +111,17 @@ func startFakeRegistryWithArgs(t *testing.T, publication digestPublication, cmd 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(index)
 	})
-	mux.HandleFunc("/artifact.tar.gz", func(w http.ResponseWriter, _ *http.Request) {
+	serveArchive := func(w http.ResponseWriter, _ *http.Request) {
 		registry.downloads.Add(1)
 		_, _ = w.Write(registry.artifact)
+	}
+	mux.HandleFunc("/artifact.tar.gz", serveArchive)
+	mux.HandleFunc("/query/artifact.tar.gz", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "download=1" {
+			http.Error(w, "expected download query", http.StatusBadRequest)
+			return
+		}
+		serveArchive(w, r)
 	})
 
 	registry.server = httptest.NewServer(mux)

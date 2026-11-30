@@ -73,7 +73,7 @@ func (s *Supervisor) ensureSupervision(agentID string, cfg AgentConfig) error {
 func (s *Supervisor) startSupervised(ctx context.Context, log *slog.Logger, agentID string, cfg AgentConfig) {
 	endpoint := protocolEndpointFromAgentConfig(cfg)
 	if isRemoteACPEndpoint(cfg, endpoint) {
-		s.startOnDemand(ctx, log, agentID, cfg)
+		s.recordOnDemand(log, agentID, cfg)
 		return
 	}
 	if !s.proc.HasExecutable(cfg.Command) {

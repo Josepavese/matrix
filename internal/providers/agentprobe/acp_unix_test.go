@@ -17,7 +17,7 @@ func TestACPInitializePreservesSanitizedProcessFailure(t *testing.T) {
 		Args: []string{"-c", `IFS= read -r request; echo 'Error: /tmp/config.toml OPENAI_API_KEY=sk-secretvalue123 unknown variant default' >&2; exit 7`},
 	}
 
-	err := ACPInitialize(context.Background(), endpoint)
+	_, err := ACPInitializeVersion(context.Background(), endpoint)
 	failure, ok := providerfailure.As(err)
 	if !ok {
 		t.Fatalf("expected typed provider failure, got %T %[1]v", err)

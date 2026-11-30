@@ -52,8 +52,18 @@ store root and the layout directories that decide what a generation contains
 (`blobs`, `blobs/sha256`, `generations`); the remediation is to publish from a
 different account or mount the store read-only for the runtime user.
 Publishing creates missing layout directories privately and preserves the
-mode and access policy of existing directories. The operator provisions read
-access to the generation metadata and tree for the intended consumers.
+mode and access policy of existing directories. On POSIX, the publisher
+copies the `generations/` directory's group and other read bits onto both
+metadata files for every new generation. Private stores write `0600` files.
+For group sharing, the publisher provisions the store root, `blobs/`,
+`blobs/sha256/` and `generations/` with the consumer group and mode `2750`.
+The setgid directory gives new metadata that group and the read policy gives
+it mode `0640`. Keep `tmp/` private. Sealed blobs are reachable through the
+shared layout. Per-home references keep mode `0600`.
+
+Same-digest publication preserves existing metadata. To share older
+generations, the publisher grants the consumer group access to both existing
+metadata files once. Windows access is governed by the deployment's ACLs.
 
 Matrix does not, and cannot, enforce that separation in the filesystem. That is a
 deployment property: the operating system's ownership, mount options or ACLs
