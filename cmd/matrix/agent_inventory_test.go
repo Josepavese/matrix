@@ -174,6 +174,9 @@ func TestNewAgentSubcommandsAreRegisteredWithTheirFlags(t *testing.T) {
 	if storeCommands["gc"].Flags().Lookup("home") == nil || storeCommands["gc"].Flags().Lookup("apply") == nil {
 		t.Fatal("`matrix agent store gc` is missing --home/--apply")
 	}
+	if storeCommands["publish"].Flags().Lookup("owner-only-metadata") == nil {
+		t.Fatal("`matrix agent store publish` is missing --owner-only-metadata")
+	}
 }
 
 func mapKeys(commands map[string]*cobra.Command) []string {

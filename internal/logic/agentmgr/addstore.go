@@ -27,8 +27,14 @@ func (inst *Installer) PlatformKey() string {
 }
 
 // PublishToStore ensures the current registry artifact is present. A verified
-// generation is reused without downloading the archive again.
-func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot string) (agentstore.Generation, error) {
+// generation is reused without downloading the archive again. Optional publish
+// options apply only when the generation is first created; a replay returns
+// the existing records and does not download the archive again.
+func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot string, options ...agentstore.PublishOptions) (agentstore.Generation, error) {
+	opts := agentstore.PublishOptions{}
+	if len(options) > 0 {
+		opts = options[0]
+	}
 	expected, err := inst.registryGeneration(ctx, agentID)
 	if err != nil {
 		return agentstore.Generation{}, err
@@ -46,7 +52,7 @@ func (inst *Installer) PublishToStore(ctx context.Context, agentID, storeRoot st
 		return agentstore.Generation{}, err
 	}
 	defer cleanup()
-	return store.PublishArchive(inst.archive, tmpFile, expected.Digest, expected)
+	return store.WithPublishOptions(opts).PublishArchive(inst.archive, tmpFile, expected.Digest, expected)
 }
 
 // registryGeneration selects a binary distribution and requires a valid archive

@@ -163,6 +163,54 @@ func TestPublishToStorePublishesVerifiedGeneration(t *testing.T) {
 	assertTemporaryDownloadRemoved(t, tempDir)
 }
 
+func TestPublishToStoreOwnerOnlyMetadataReplayPreservesPolicy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX mode bits")
+	}
+	registry := startFakeRegistry(t, publishRealDigest)
+	installer, _, _, _ := newStoreInstaller(t, registry.registryURL())
+	storeRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(storeRoot, "generations"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ownerOnly := agentstore.PublishOptions{OwnerOnlyMetadata: true}
+	gen, err := installer.PublishToStore(context.Background(), "opencode", storeRoot, ownerOnly)
+	if err != nil {
+		t.Fatalf("publish owner-only metadata: %v", err)
+	}
+	generationPath := filepath.Join(storeRoot, "generations", gen.Digest+".json")
+	manifestPath := filepath.Join(storeRoot, "generations", gen.Digest+".manifest.json")
+	for _, path := range []string{generationPath, manifestPath} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("owner-only metadata %s mode = %04o, want 0600", path, info.Mode().Perm())
+		}
+	}
+	replayed, err := installer.PublishToStore(context.Background(), "opencode", storeRoot)
+	if err != nil {
+		t.Fatalf("replay owner-only generation: %v", err)
+	}
+	if replayed.Digest != gen.Digest || !replayed.PublishedAt.Equal(gen.PublishedAt) {
+		t.Fatalf("replay returned %+v, want %+v", replayed, gen)
+	}
+	if got := registry.downloads.Load(); got != 1 {
+		t.Fatalf("archive GET count = %d, want 1", got)
+	}
+	for _, path := range []string{generationPath, manifestPath} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("replay changed owner-only metadata %s to %04o", path, info.Mode().Perm())
+		}
+	}
+	sealStore(t, storeRoot)
+}
+
 func TestPublishToStoreRefusesIndexWithoutDigest(t *testing.T) {
 	registry := startFakeRegistry(t, publishNoDigest)
 	installer, _, _, _ := newStoreInstaller(t, registry.registryURL())

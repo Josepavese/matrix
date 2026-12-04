@@ -126,6 +126,73 @@ func TestPublishArchiveAppliesDirectoryReaderPolicyToEachGeneration(t *testing.T
 	}
 }
 
+func TestPublishArchiveOwnerOnlyMetadataOverridesDirectoryPolicy(t *testing.T) {
+	if !supportsUnixPermissions() {
+		t.Skip("POSIX mode bits")
+	}
+	store := newTestPublisher(t)
+	if err := os.Chmod(store.generationsDir(), os.ModeSetgid|0o750); err != nil {
+		t.Fatal(err)
+	}
+	_, sharedDigest, _ := publishTarGz(t, store, launcherEntries())
+	for _, path := range []string{store.generationPath(sharedDigest), store.manifestPath(sharedDigest)} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o640 {
+			t.Fatalf("shared metadata %s mode = %04o, want 0640", path, info.Mode().Perm())
+		}
+	}
+
+	entries := launcherEntries()
+	entries = append(entries, archiveEntry{name: "payload", mode: 0o644, body: "owner-only"})
+	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")
+	writeTestTarGz(t, archive, entries)
+	digest := digestOfFile(t, archive)
+	ownerOnly, err := store.WithPublishOptions(PublishOptions{OwnerOnlyMetadata: true}).PublishArchive(testArchiver(), archive, digest, sampleGeneration())
+	if err != nil {
+		t.Fatalf("publish owner-only generation: %v", err)
+	}
+	for _, path := range []string{store.generationPath(digest), store.manifestPath(digest)} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("owner-only metadata %s mode = %04o, want 0600", path, info.Mode().Perm())
+		}
+	}
+	replayed, err := store.PublishArchive(testArchiver(), archive, digest, sampleGeneration())
+	if err != nil {
+		t.Fatalf("replay owner-only generation: %v", err)
+	}
+	if replayed.Digest != ownerOnly.Digest || !replayed.PublishedAt.Equal(ownerOnly.PublishedAt) {
+		t.Fatalf("replay returned %+v, want %+v", replayed, ownerOnly)
+	}
+	for _, path := range []string{store.generationPath(digest), store.manifestPath(digest)} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("replay changed owner-only metadata %s to %04o", path, info.Mode().Perm())
+		}
+	}
+	for _, path := range []string{store.generationPath(sharedDigest), store.manifestPath(sharedDigest)} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0o640 {
+			t.Fatalf("owner-only publication changed previously shared metadata %s to %04o", path, info.Mode().Perm())
+		}
+	}
+	if err := store.Verify(digest); err != nil {
+		t.Fatalf("verify owner-only generation: %v", err)
+	}
+}
+
 func TestPublishArchiveIsIdempotent(t *testing.T) {
 	store := newTestPublisher(t)
 	archive := filepath.Join(t.TempDir(), "artifact.tar.gz")

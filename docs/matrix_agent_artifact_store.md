@@ -55,6 +55,12 @@ Publishing creates missing layout directories privately and preserves the
 mode and access policy of existing directories. On POSIX, the publisher
 copies the `generations/` directory's group and other read bits onto both
 metadata files for every new generation. Private stores write `0600` files.
+Pass `--owner-only-metadata` to `matrix agent store publish` to create those
+two records at `0600` regardless of the directory reader bits, so a publisher
+can validate a new generation before granting a consumer group access. The
+option applies only when the generation is first created: a replay preserves
+existing metadata and access policy and reuses the verified tree without a
+second download. Previously shared generations keep their own policy.
 For group sharing, the publisher provisions the store root, `blobs/`,
 `blobs/sha256/` and `generations/` with the consumer group and mode `2750`.
 The setgid directory gives new metadata that group and the read policy gives
@@ -120,6 +126,7 @@ Publisher side:
 
 ```bash
 matrix agent store publish claude --store /srv/matrix/store
+matrix agent store publish claude --store /srv/matrix/store --owner-only-metadata
 matrix agent store list --store /srv/matrix/store
 matrix agent store verify <digest> --store /srv/matrix/store
 matrix agent store usage --store /srv/matrix/store --home /home/a/.local/share/matrix --home /home/b/.local/share/matrix

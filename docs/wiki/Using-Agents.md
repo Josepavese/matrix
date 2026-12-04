@@ -118,6 +118,8 @@ artifact once, and each home registers the agent with a small reference to it.
 ```bash
 # once, as the publisher account
 matrix agent store publish <agent-id> --store /srv/matrix/store
+# optionally keep the new generation private until the owner has validated it
+matrix agent store publish <agent-id> --store /srv/matrix/store --owner-only-metadata
 
 # on each PAL home, as the runtime user
 matrix install <agent-id> --store /srv/matrix/store

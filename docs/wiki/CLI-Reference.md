@@ -191,13 +191,17 @@ Manage the shared immutable agent artifact store (outside every PAL home).
 
 ```bash
 matrix agent store publish claude --store /srv/matrix/store
+matrix agent store publish claude --store /srv/matrix/store --owner-only-metadata
 matrix agent store list --store /srv/matrix/store
 matrix agent store verify <sha256> --store /srv/matrix/store
 matrix agent store usage --store /srv/matrix/store --home /home/a/.local/share/matrix --home /home/b/.local/share/matrix
 matrix agent store gc --home /home/a/.local/share/matrix --store /srv/matrix/store --apply
 ```
 
-`publish` only publishes artifacts the registry index publishes a valid sha256
+`publish` creates new generation metadata with the `generations/` reader
+policy by default; `--owner-only-metadata` keeps the generation JSON and tree
+manifest at `0600` for a new generation. A replay preserves the existing
+metadata and access policy. `publish` only publishes artifacts the registry index publishes a valid sha256
 for. `usage` measures the store and splits its bytes by how many of the named
 homes reference each generation: exclusive (one), shared (two or more),
 reclaimable (none), with publish staging reported apart. `gc` is a dry run by

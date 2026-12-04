@@ -14,11 +14,12 @@ import (
 )
 
 var (
-	agentStoreRoot          string
-	agentStoreJSON          bool
-	agentStoreHomes         []string
-	agentStoreApply         bool
-	agentStoreAllowEmptyRef bool
+	agentStoreRoot              string
+	agentStoreJSON              bool
+	agentStoreHomes             []string
+	agentStoreApply             bool
+	agentStoreAllowEmptyRef     bool
+	agentStoreOwnerOnlyMetadata bool
 )
 
 var agentStoreCmd = &cobra.Command{
@@ -52,7 +53,7 @@ var agentStorePublishCmd = &cobra.Command{
 			// Install progress would corrupt the machine-readable report.
 			ctx.Installer.SetProgressWriter(nil)
 		}
-		generation, err := ctx.Installer.PublishToStore(context.Background(), args[0], root)
+		generation, err := ctx.Installer.PublishToStore(context.Background(), args[0], root, agentstore.PublishOptions{OwnerOnlyMetadata: agentStoreOwnerOnlyMetadata})
 		if err != nil {
 			exitf("Error: %v", err)
 		}
@@ -284,6 +285,7 @@ func init() {
 	}
 	agentStoreGCCmd.Flags().StringArrayVar(&agentStoreHomes, "home", nil, "PAL home whose references must be kept (repeatable)")
 	agentStoreGCCmd.Flags().BoolVar(&agentStoreApply, "apply", false, "Delete the unreferenced generations (dry run otherwise)")
+	agentStorePublishCmd.Flags().BoolVar(&agentStoreOwnerOnlyMetadata, "owner-only-metadata", false, "Create new generation metadata readable only by the store owner instead of inheriting the generations directory reader bits")
 	agentStoreGCCmd.Flags().BoolVar(&agentStoreAllowEmptyRef, "allow-empty-refs", false, "Allow --apply when the --home list carries no store reference at all (confirms the store is unused)")
 	agentStoreCmd.AddCommand(agentStorePublishCmd, agentStoreListCmd, agentStoreVerifyCmd, agentStoreGCCmd)
 }

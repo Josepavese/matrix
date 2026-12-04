@@ -33,13 +33,31 @@ type Generation struct {
 	PublishedAt        time.Time `json:"published_at"`
 }
 
+// PublishOptions controls how a new generation's metadata is exposed. The zero
+// value preserves the directory policy from #28; OwnerOnlyMetadata is the
+// explicit opt-in for a generation the publisher wants to validate before
+// sharing it. It never changes an existing generation's metadata or access.
+type PublishOptions struct {
+	OwnerOnlyMetadata bool
+}
+
+// WithPublishOptions returns a shallow copy of the store that applies opts to
+// new generations. The copy shares the root and lock; a replay still returns
+// the existing records untouched.
+func (s *Store) WithPublishOptions(opts PublishOptions) *Store {
+	copied := *s
+	copied.publish = opts
+	return &copied
+}
+
 // PublishArchive verifies the archive digest Matrix already trusts, extracts
 // the tree through the injected archive provider, seals it read-only and
 // publishes it under blobs/sha256/<digest> together with its metadata. The
 // extraction provider is injected so the store reuses the deployment's
 // platform archive handling instead of a second implementation. Publishing an
 // existing generation is idempotent when the immutable fields match exactly;
-// otherwise it fails with an immutability error.
+// otherwise it fails with an immutability error. WithPublishOptions selects
+// the new-generation metadata policy.
 func (s *Store) PublishArchive(arch middleware.Archive, archivePath, digest string, g Generation) (Generation, error) {
 	if s.readOnly {
 		return Generation{}, errReadOnlyStore
@@ -74,8 +92,12 @@ func (s *Store) publishStaged(arch middleware.Archive, archivePath, digest strin
 		return Generation{}, fmt.Errorf("inspect generation permissions: %w", err)
 	}
 	// Create both records in the policy directory so setgid inheritance
-	// assigns its group. Only the directory's reader bits carry over.
-	mode := privateMetadataMode | info.Mode().Perm()&0o044
+	// assigns its group. The default carries over its reader bits;
+	// OwnerOnlyMetadata keeps both records private.
+	mode := os.FileMode(privateMetadataMode)
+	if !s.publish.OwnerOnlyMetadata {
+		mode |= info.Mode().Perm() & 0o044
+	}
 	staging, err := os.MkdirTemp(s.tmpDir(), "publish-"+digest+"-")
 	if err != nil {
 		return Generation{}, fmt.Errorf("create publish staging in %s: %w", s.tmpDir(), err)

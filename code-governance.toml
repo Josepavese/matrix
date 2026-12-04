@@ -140,7 +140,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # is the reversible rollback surface, not a new workflow: it writes the same
 # Config.ProtocolVersion the runtime already reads. Measured 5616; no file,
 # function, parameter or branch budget is relaxed.
-"cmd/matrix" = 5616
+# 2026-12-04: `matrix agent store publish --owner-only-metadata` exposes the
+# owner-only new-generation policy from issue #30. Measured 5617; no file,
+# function, parameter or branch budget is relaxed.
+"cmd/matrix" = 5617
 # 2026-09-23: the generic ACP handler reads the agent's own authMethods through
 # AgentAuthController instead of always returning a hardcoded method, and performs
 # the protocol authenticate for a method the agent published. The port gained its
@@ -286,10 +289,14 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # different configuration. Measured 2103; no other budget is relaxed.
 # 2026-11-30: new generation records inherit the store directory's reader policy.
 # Store writer leases and pending reference protection preserve interrupted updates.
-"internal/logic/agentstore" = 1126
+# 2026-12-04: issue #30 adds an opt-in owner-only metadata policy on the same
+# publication transaction; the default and replay behavior are unchanged.
+"internal/logic/agentstore" = 1138
 # Store verification binds the configured launcher before authorizing pruning.
 # Local activation retains recovery until the matching Vault update is observed.
-"internal/logic/agentmgr" = 2126
+# 2026-12-04: the publisher forwards issue #30's optional metadata policy through
+# the existing registry resolution and store transaction.
+"internal/logic/agentmgr" = 2130
 # 2026-07-22: ACP message identity and structured final/progress projection add
 # lossless messageId/phase handling without provider-text heuristics. 2026-07-19:
 # stable ACP v1.19 and A2A v1.0.1 coverage expansion adds

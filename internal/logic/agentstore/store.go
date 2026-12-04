@@ -23,6 +23,7 @@ var ErrLayoutWritable = errors.New("agent store layout is writable by the curren
 type Store struct {
 	root     string
 	readOnly bool
+	publish  PublishOptions
 	locker   middleware.FileLocker
 }
 
