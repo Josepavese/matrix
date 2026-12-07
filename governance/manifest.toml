@@ -309,6 +309,7 @@ reviewed_pairs = [
   "agentID=const:CodexRegistryID",               # agentidentity: refuses the registry id as a public Matrix id
   "agentID=const:agentidentity.CodexRegistryID", # agentmgr: same refusal while resolving the registry entry
   "ID=const:acpModelConfigOptionID", # ACP protocol: the session config option id "model", a closed vocabulary
+  "Name=const:runconfig.CallerRefEnv", # process vocabulary: the runtime-owned environment entry name, the same closed kind as a protocol id; it denominates no agent
 ]
 exclude_suffixes = ["_test.go", ".md"]
 exclude_dirs = ["testdata"]

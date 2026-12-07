@@ -78,6 +78,7 @@ type runRequest struct {
 	ActivityNoticeSeconds  int                         `json:"activity_notice_seconds,omitempty"`
 	ActivityTimeoutSeconds int                         `json:"activity_timeout_seconds,omitempty"`
 	Context                []runtrace.ContextRef       `json:"context,omitempty"`
+	CallerRef              string                      `json:"caller_ref,omitempty"`
 	SidecarCapsules        []middleware.SidecarCapsule `json:"sidecar_capsules,omitempty"`
 	AdditionalDirectories  []string                    `json:"additional_directories,omitempty"`
 	ClientMeta             map[string]interface{}      `json:"client_meta,omitempty"`

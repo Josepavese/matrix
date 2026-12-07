@@ -128,7 +128,7 @@ func TestElicitationIsRevokedWhenTheTurnIsCancelled(t *testing.T) {
 		WithAgentIdentity("codex")
 
 	turnCtx, cancelTurn := context.WithCancel(context.Background())
-	handler.BindTurnContext(turnCtx, "sess_cancel")
+	handler.BindTurnContext(turnCtx, "sess_cancel", "")
 
 	type result struct {
 		payload interface{}
@@ -195,8 +195,8 @@ func TestTurnContextBindingIsPerSession(t *testing.T) {
 	if handler.turnContextFor(fallback, "s1") != fallback {
 		t.Fatal("unbound session must use the connection context")
 	}
-	handler.BindTurnContext(sessionOne, "s1")
-	handler.BindTurnContext(sessionTwo, "s2")
+	handler.BindTurnContext(sessionOne, "s1", "")
+	handler.BindTurnContext(sessionTwo, "s2", "")
 	if handler.turnContextFor(fallback, "s1") != sessionOne {
 		t.Fatal("bound session must use its turn context")
 	}
@@ -210,7 +210,7 @@ func TestTurnContextBindingIsPerSession(t *testing.T) {
 	if handler.turnContextFor(fallback, "s2") != sessionTwo {
 		t.Fatal("clearing one session must not clear another")
 	}
-	handler.BindTurnContext(sessionOne, "")
+	handler.BindTurnContext(sessionOne, "", "")
 	if handler.turnContextFor(fallback, "s1") != fallback {
 		t.Fatal("empty session ids must not create bindings")
 	}

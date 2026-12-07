@@ -38,6 +38,7 @@ type ConversationRequest struct {
 	SidecarCapsules          []SidecarCapsule
 	AdditionalDirectories    []string
 	AgentLaunchArgs          []string
+	CallerRef                string
 	Notifier                 ThoughtNotifier
 	NonInteractive           bool
 }

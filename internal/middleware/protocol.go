@@ -55,6 +55,7 @@ type ConversationTurn struct {
 	Tools                    []Tool
 	McpServers               []McpServerConfig
 	AdditionalDirectories    []string
+	CallerRef                string
 	ThoughtNotifier          ThoughtNotifier
 	LiveContextAttach        bool
 }

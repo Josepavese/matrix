@@ -104,6 +104,7 @@ func buildRouteRequest(req middleware.ConversationRequest, meta SessionMeta, ses
 		SidecarCapsules:          req.SidecarCapsules,
 		AdditionalDirectories:    directories,
 		AgentLaunchArgs:          req.AgentLaunchArgs,
+		CallerRef:                req.CallerRef,
 		ThoughtNotifier:          req.Notifier,
 	}
 }

@@ -207,7 +207,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # values with a small margin, and the ceiling stays shared. File, function,
 # parameter and branch budgets are NOT raised here - those are quality
 # constraints and are met by splitting.
-"internal/logic/session" = 5951
+# 2026-12-07: the routed turn carries the run-bound caller reference to the
+# governed launcher layer (issue #31).
+"internal/logic/session" = 5952
 # 2026-07-19: stable ACP v1.19/A2A v1.0.1 protocol-neutral request and
 # capability surfaces; retired credential models were deleted.
 # 2026-09-24: provider-neutral remote session identity carries verification
@@ -227,7 +229,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # neutral string, so consumers read the live contract rather than the configured
 # endpoint. Measured 1330; no file/function/branch budget is relaxed.
 # 2026-11-30: filesystem leases and transactional Vault writes at the provider boundary.
-"internal/middleware" = 1336
+# 2026-12-07: the neutral turn contracts carry the bounded caller reference.
+"internal/middleware" = 1339
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -350,7 +353,11 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # file/function/parameter/branch limits remain unrelaxed. Measured 6162.
 # 2026-11-20: model rejection diagnostics record the negotiated ACP method,
 # version and requested model, with bounded peer RPC evidence.
-"internal/providers/agents" = 6195
+# 2026-12-07: issue #31 binds the run-bound caller reference per ACP turn and
+# delivers it to the governed launcher in a runtime-owned environment entry,
+# failing closed when no turn is bound. Measured 6224; no file, function,
+# parameter or branch budget is relaxed.
+"internal/providers/agents" = 6224
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -411,7 +418,12 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # split into cohesive helpers under the branch budget. Measured 2808.
 # 2026-11-28: authenticated read-only reservation lookup on the runs collection.
 # Increase by the measured HTTP contract delta.
-"internal/providers/runapi" = 2856
+# 2026-12-07: POST /v1/runs accepts a bounded opaque caller reference, binds it
+# to the run and records only its digest (issue #31).
+"internal/providers/runapi" = 2875
+# 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
+# the caller-reference delivery contract against a wire peer.
+"cmd/mock-agent" = 802
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,

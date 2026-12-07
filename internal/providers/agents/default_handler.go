@@ -42,11 +42,10 @@ type defaultRequestHandler struct {
 	extension       ExtensionRequestHandler
 	// elicitation is the neutral frontend port; nil means unsupported.
 	elicitation middleware.ElicitationFrontend
-	// turnCtxs holds the in-flight turn context per remote session, so an
-	// elicitation is bounded by the run that caused it: cancelling the run
-	// resolves the pending question instead of leaving it to expire.
-	turnMu   sync.Mutex
-	turnCtxs map[string]context.Context
+	// turns holds the in-flight turn per remote session; see caller_context.go
+	// for the binding that attributes governed launches to their run.
+	turnMu sync.Mutex
+	turns  map[string]turnBinding
 	// agentID identifies this handler's agent so elicitation requests can
 	// name the asking agent to the user, as the stable spec requires.
 	agentID string
@@ -110,49 +109,6 @@ func (h *defaultRequestHandler) WithNotifier(notifier middleware.ThoughtNotifier
 	defer h.notifierMu.Unlock()
 	h.notifier = notifier
 	return h
-}
-
-// BindTurnContext records the context of the turn currently running on the
-// given remote session. Turns on different sessions may overlap, so the
-// binding is per session; beginPrompt guarantees at most one turn per session.
-func (h *defaultRequestHandler) BindTurnContext(ctx context.Context, sessionID string) {
-	sessionID = strings.TrimSpace(sessionID)
-	if sessionID == "" || ctx == nil {
-		return
-	}
-	h.turnMu.Lock()
-	defer h.turnMu.Unlock()
-	if h.turnCtxs == nil {
-		h.turnCtxs = map[string]context.Context{}
-	}
-	h.turnCtxs[sessionID] = ctx
-}
-
-// ClearTurnContext drops the binding once the turn finished, so requests that
-// arrive between turns fall back to the connection context.
-func (h *defaultRequestHandler) ClearTurnContext(sessionID string) {
-	sessionID = strings.TrimSpace(sessionID)
-	if sessionID == "" {
-		return
-	}
-	h.turnMu.Lock()
-	defer h.turnMu.Unlock()
-	delete(h.turnCtxs, sessionID)
-}
-
-// turnContextFor returns the in-flight turn context for a session, falling back
-// to the connection context when no turn is bound.
-func (h *defaultRequestHandler) turnContextFor(fallback context.Context, sessionID string) context.Context {
-	sessionID = strings.TrimSpace(sessionID)
-	if sessionID == "" {
-		return fallback
-	}
-	h.turnMu.Lock()
-	defer h.turnMu.Unlock()
-	if ctx, ok := h.turnCtxs[sessionID]; ok && ctx != nil {
-		return ctx
-	}
-	return fallback
 }
 
 func (h *defaultRequestHandler) isTrustMode() bool {
@@ -400,9 +356,12 @@ func (h *defaultRequestHandler) handleTerminalCreate(_ context.Context, log *slo
 		return nil, err
 	}
 
-	log.Info("agent executing command", "command", req.Command, "args", req.Args, "cwd", req.WorkDir)
-	signal := h.beginClientTool(frontendevents.ACPClientTerminalToolSignal(req.Command, req.Args, req.WorkDir, nil), params)
-	pp, err := h.proc.StartPiped(req.commandSpec())
+	callerRef := h.callerRefFor(req.SessionID)
+	log.Info("agent executing command", "command", req.Command, "args", req.Args, "cwd", req.WorkDir, "caller_ref_bound", callerRef != "")
+	signal := frontendevents.ACPClientTerminalToolSignal(req.Command, req.Args, req.WorkDir, nil)
+	signal.Metadata["run_caller_ref_bound"] = callerRef != ""
+	signal = h.beginClientTool(signal, params)
+	pp, err := h.proc.StartPiped(req.commandSpec(callerRef))
 	if err != nil {
 		h.failClientTool(signal)
 		return nil, fmt.Errorf("command start failed: %w", err)

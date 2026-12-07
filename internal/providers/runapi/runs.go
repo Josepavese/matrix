@@ -13,6 +13,7 @@ import (
 	"github.com/Josepavese/matrix/internal/logic/agentlaunch"
 	"github.com/Josepavese/matrix/internal/logic/providerfailure"
 	"github.com/Josepavese/matrix/internal/logic/runactivity"
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/logic/runnotifier"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
 	"github.com/Josepavese/matrix/internal/logic/sidecar"
@@ -47,9 +48,23 @@ func (s *Server) startRun(req runRequest, agentID, runID string) (runtrace.Run, 
 		return runtrace.Run{}, err
 	}
 	s.appendRouteEvents(run, req.AgentID, agentID, req.agentLaunchArgs)
+	s.appendCallerRefEvidence(run, req.CallerRef)
 	s.appendSidecarEvents(run, req.SidecarCapsules)
 	s.appendInputEvidence(run, req.Input)
 	return run, nil
+}
+
+// appendCallerRefEvidence records which reference a run carried without
+// re-exporting its value: the trace keeps a digest, the governed launcher gets
+// the bytes.
+func (s *Server) appendCallerRefEvidence(run runtrace.Run, callerRef string) {
+	if callerRef == "" {
+		return
+	}
+	_, _ = s.runStore.AppendEvent(runtrace.Event{
+		RunID: run.ID, Kind: "run.caller_ref.accepted", Actor: "matrix", Status: runtrace.StatusCompleted,
+		ContentDigest: runconfig.CallerRefDigest(callerRef),
+	})
 }
 
 func modelVerification(modelID string) string {
@@ -256,6 +271,7 @@ func (s *Server) route(ctx context.Context, exec runExecution, prepared sessionS
 			SidecarCapsules:       req.SidecarCapsules,
 			AdditionalDirectories: req.AdditionalDirectories,
 			AgentLaunchArgs:       req.agentLaunchArgs,
+			CallerRef:             req.CallerRef,
 			Notifier:              notifier,
 			NonInteractive:        true,
 		})

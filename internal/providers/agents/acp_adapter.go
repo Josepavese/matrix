@@ -165,15 +165,16 @@ func (c *acpConversationClient) executeTurnOnce(ctx context.Context, turn middle
 		return middleware.ConversationResult{RemoteSessionID: remoteSessionID}, err
 	}
 	defer endPrompt()
-	if c.handler != nil {
-		c.handler.BindTurnContext(ctx, remoteSessionID)
-		defer c.handler.ClearTurnContext(remoteSessionID)
-	}
+	unbindTurn := bindTurnContext(ctx, c.handler, remoteSessionID, turn.CallerRef)
+	defer unbindTurn()
 
 	turnObs := c.observeTurn(remoteSessionID, turn)
 	defer turnObs.stop()
 	obs := turnObs.observer
 	resp, err := c.promptACP(ctx, remoteSessionID, turn, turnObs.prompt)
+	// The turn is over when the prompt call returns: a governed command the
+	// agent asks for after that point belongs to no turn and gets no context.
+	unbindTurn()
 	if err != nil && remoteSessionID != "" && isSessionNotFoundError(err) && !turn.StrictSession {
 		log.Warn("ACP session lost, recreating", "agent_session", remoteSessionID)
 		return c.retryTurnWithFreshSession(ctx, turn)

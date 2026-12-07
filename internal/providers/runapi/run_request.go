@@ -37,6 +37,12 @@ func decodeRunRequest(w http.ResponseWriter, r *http.Request) (runRequest, bool)
 		return runRequest{}, false
 	}
 	req.AdditionalDirectories = additionalDirectories
+	callerRef, err := runconfig.NormalizeCallerRef(req.CallerRef)
+	if err != nil {
+		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
+		return runRequest{}, false
+	}
+	req.CallerRef = callerRef
 	if !validateRunModels(w, &req) {
 		return runRequest{}, false
 	}

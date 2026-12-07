@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
 type terminalCreateRequest struct {
+	SessionID       string
 	Command         string
 	Args            []string
 	Env             []string
@@ -17,10 +19,11 @@ type terminalCreateRequest struct {
 
 func (h *defaultRequestHandler) parseTerminalCreateRequest(params json.RawMessage) (terminalCreateRequest, error) {
 	var raw struct {
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-		Cwd     string   `json:"cwd"`
-		Env     []struct {
+		SessionID string   `json:"sessionId"`
+		Command   string   `json:"command"`
+		Args      []string `json:"args"`
+		Cwd       string   `json:"cwd"`
+		Env       []struct {
 			Name  string `json:"name"`
 			Value string `json:"value"`
 		} `json:"env"`
@@ -40,12 +43,14 @@ func (h *defaultRequestHandler) parseTerminalCreateRequest(params json.RawMessag
 	}
 	env := make([]string, 0, len(raw.Env))
 	for _, item := range raw.Env {
-		if item.Name == "" {
+		// The runtime owns CallerRefEnv: an agent cannot present one.
+		if item.Name == "" || item.Name == runconfig.CallerRefEnv {
 			continue
 		}
 		env = append(env, item.Name+"="+item.Value)
 	}
 	return terminalCreateRequest{
+		SessionID:       raw.SessionID,
 		Command:         raw.Command,
 		Args:            raw.Args,
 		Env:             env,
@@ -54,6 +59,9 @@ func (h *defaultRequestHandler) parseTerminalCreateRequest(params json.RawMessag
 	}, nil
 }
 
-func (r terminalCreateRequest) commandSpec() middleware.CommandSpec {
-	return middleware.CommandSpec{Runner: r.Command, Args: r.Args, Env: r.Env, Dir: r.WorkDir}
+// commandSpec carries the run-bound caller reference as the last environment
+// entry of this execution only, so it overrides any inherited value and an
+// unbound execution carries an empty one.
+func (r terminalCreateRequest) commandSpec(callerRef string) middleware.CommandSpec {
+	return middleware.CommandSpec{Runner: r.Command, Args: r.Args, Dir: r.WorkDir, Env: append(r.Env, runconfig.CallerRefEnv+"="+callerRef)}
 }

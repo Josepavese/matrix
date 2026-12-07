@@ -111,6 +111,7 @@ curl -H "X-Matrix-Key: $MATRIX_API_KEY" -X POST http://127.0.0.1:9091/v1/runs \
 | `session_policy` | string | No | `new_ephemeral_delete_after_run` forces a fresh isolated session for the run |
 | `cleanup_policy` | string | No | Cleanup policy for `session_policy=new_ephemeral_delete_after_run`; ignored as a destructive cleanup trigger when `session_policy` is omitted |
 | `sidecar_capsules` | array | No | Protocol-neutral sidecar context projected into ACP/A2A and traced as `sidecar.capsule.delivered` |
+| `caller_ref` | string | No | Bounded opaque caller reference (256 bytes max, UTF-8, no control characters). Bound to the run and delivered to the governed local commands it invokes outside prompt text and command arguments; the trace records only its digest |
 | `trace_policy` | object | No | Export policy for `/trace`; supports `content_mode`, `redaction_profile`, and `include_protocol_meta` |
 | `emergency_kill_seconds` | number | No | Explicit wall-clock emergency fuse. Omitted means no hard run timeout |
 | `activity_timeout_seconds` | number | No | Explicit idle-progress watchdog. Omitted means no activity timeout; when set, no agent/tool activity for this duration cancels the run with `activity_timeout` |
@@ -157,6 +158,16 @@ The entire request is strict JSON: unknown/noncanonical field names, duplicate
 keys (including in arrays/maps) and additional documents are rejected. This also
 applies inside `input`; arbitrary keys remain valid only in declared metadata
 maps. The body is never echoed in validation errors.
+
+`caller_ref` is an opaque correlation reference for the caller's own systems.
+Matrix never interprets it: the run binds it to its turn, the trace records one
+`run.caller_ref.accepted` event carrying only its digest, and every governed
+local command Matrix launches for that turn receives the exact value in the
+runtime-owned `MATRIX_RUN_CALLER_REF` environment entry. That entry is always
+written — empty when the execution carries no run context — and an agent-supplied
+entry of the same name is stripped, so missing, stale and unsupported
+executions fail closed instead of inheriting another run's context. The
+reference is data, not a grant; authorization stays at the receiving broker.
 
 `InputDigest` and keyed request identity include all typed content, ordering,
 bytes and metadata. Caller source SHA/page/revision may be carried in block

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 )
 
 type jsonRPCRequest struct {
@@ -33,6 +34,12 @@ func main() {
 	// program, with --terminal-login appended to the peer's own arguments.
 	if terminalLoginRequested(os.Args[1:]) {
 		os.Exit(runTerminalLogin())
+	}
+	if pidFile := os.Getenv("MATRIX_MOCK_PID_FILE"); pidFile != "" {
+		if file, err := os.OpenFile(pidFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			_, _ = file.WriteString(strconv.Itoa(os.Getpid()) + "\n")
+			_ = file.Close()
+		}
 	}
 	peer := newACPV2PeerFromArgs(os.Args[1:])
 	scanner := bufio.NewScanner(os.Stdin)
@@ -65,7 +72,7 @@ func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse,
 	case "initialize":
 		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {}}`)
 	case "session/new":
-		resp.Result = json.RawMessage(`{"sessionId": "mock-session-id"}`)
+		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(nextSessionID()) + `}`)
 	case "session/prompt":
 		result, ok := handlePrompt(req, scanner)
 		if !ok {
@@ -75,6 +82,20 @@ func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse,
 	}
 	return resp, true
 }
+
+// nextSessionID returns the remote session this mock reports for session/new.
+// The default is the fixed id every historical test asserts; a caller that sets
+// MATRIX_MOCK_UNIQUE_SESSIONS gets one id per session, which is what a real peer
+// returns and what overlapping runs have to be attributed against.
+func nextSessionID() string {
+	if os.Getenv("MATRIX_MOCK_UNIQUE_SESSIONS") == "" {
+		return "mock-session-id"
+	}
+	sessionSeq++
+	return fmt.Sprintf("mock-session-%d", sessionSeq)
+}
+
+var sessionSeq int
 
 func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, bool) {
 	var params struct {
@@ -88,6 +109,8 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 	case promptHasText(params.Prompt, "__TERMINAL_TEST__"):
 		writeTerminalRequest(params.SessionID)
 		writeTerminalNotification(scanner, params.SessionID)
+	case promptHasText(params.Prompt, "__CALLER_REF_TEST__"):
+		writeCallerRefTerminalResult(scanner, params.SessionID)
 	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):
 		handleElicitation(scanner, params.SessionID)
 	default:
@@ -137,6 +160,44 @@ func promptHasText(prompt []promptPart, text string) bool {
 		}
 	}
 	return false
+}
+
+// writeCallerRefTerminalResult invokes the configured launcher with constant
+// argv - no reference in the arguments, none in the prompt - and reports the
+// caller reference the runtime-owned environment carried, so the test can
+// compare it with the value the run submitted.
+func writeCallerRefTerminalResult(scanner *bufio.Scanner, sessionID string) {
+	launcher := os.Getenv("MATRIX_MOCK_LAUNCHER")
+	if launcher == "" {
+		writeMessageNotification(sessionID, "caller-ref: no launcher configured")
+		return
+	}
+	createResult, ok := callClient(scanner, 300, "terminal/create", map[string]interface{}{
+		"sessionId": sessionID,
+		"command":   launcher,
+		"args":      []string{},
+	})
+	if !ok {
+		return
+	}
+	var create struct {
+		TerminalID string `json:"terminalId"`
+	}
+	if json.Unmarshal(createResult, &create) != nil || create.TerminalID == "" {
+		writeMessageNotification(sessionID, "caller-ref: no terminal")
+		return
+	}
+	_, _ = callClient(scanner, 301, "terminal/wait_for_exit", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	outputResult, _ := callClient(scanner, 302, "terminal/output", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	_, _ = callClient(scanner, 303, "terminal/release", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	output := ""
+	var parsed struct {
+		Output string `json:"output"`
+	}
+	if json.Unmarshal(outputResult, &parsed) == nil {
+		output = parsed.Output
+	}
+	writeMessageNotification(sessionID, "caller-ref:"+output)
 }
 
 func writeTerminalRequest(sessionID string) {

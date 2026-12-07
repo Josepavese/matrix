@@ -448,6 +448,7 @@ func (r *Router) executePrompt(ctx context.Context, client middleware.Conversati
 		Tools:                    req.Tools,
 		McpServers:               req.McpServers,
 		AdditionalDirectories:    req.AdditionalDirectories,
+		CallerRef:                req.CallerRef,
 		ThoughtNotifier:          req.ThoughtNotifier,
 		LiveContextAttach:        req.LiveContextAttach,
 	}

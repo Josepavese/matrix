@@ -245,7 +245,7 @@ func TestHandlerIsSafeUnderConcurrentRequests(t *testing.T) {
 			defer wg.Done()
 			session := fmt.Sprintf("s%d", index)
 			turnCtx, cancel := context.WithCancel(context.Background())
-			handler.BindTurnContext(turnCtx, session)
+			handler.BindTurnContext(turnCtx, session, "")
 			done := make(chan struct{})
 			go func() {
 				defer close(done)

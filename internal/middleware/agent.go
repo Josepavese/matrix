@@ -39,6 +39,7 @@ type RouteRequest struct {
 	McpServers               []McpServerConfig
 	AdditionalDirectories    []string
 	AgentLaunchArgs          []string
+	CallerRef                string
 	ThoughtNotifier          ThoughtNotifier // optional: receives real-time thought/tool updates during prompt
 	StrictSession            bool            // do not recover by creating a replacement remote session
 	LiveContextAttach        bool            // true when this route is a best-effort live context injection
