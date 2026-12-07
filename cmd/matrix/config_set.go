@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/Josepavese/matrix/internal/middleware"
 	"github.com/spf13/cobra"
 )
 
@@ -12,6 +13,14 @@ var configSetCmd = &cobra.Command{
 	Args: cobra.ExactArgs(2),
 	Run: func(cmd *cobra.Command, args []string) {
 		ensureConfigKeyAllowed(args[0])
+		// The pinned launcher policy is a security boundary: an unparsable
+		// value is refused at set time instead of silently denying every
+		// launcher at run time.
+		if args[0] == "agent.terminal_launchers" {
+			if _, err := middleware.ParseTerminalLauncherPolicy(args[1]); err != nil {
+				exitf("Error: %v", err)
+			}
+		}
 
 		mgr, cleanup, err := openConfigManager()
 		if err != nil {

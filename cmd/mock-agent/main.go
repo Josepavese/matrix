@@ -205,26 +205,31 @@ func writeTerminalRequest(sessionID string) {
 }
 
 func writeTerminalNotification(scanner *bufio.Scanner, sessionID string) {
-	createResult, ok := readClientResponse(scanner)
-	if !ok {
+	if !scanner.Scan() {
 		return
 	}
-	var create struct {
-		TerminalID string `json:"terminalId"`
+	createResult := append([]byte(nil), scanner.Bytes()...)
+	var envelope struct {
+		Result *struct {
+			TerminalID string `json:"terminalId"`
+		} `json:"result"`
 	}
-	if json.Unmarshal(createResult, &create) != nil || create.TerminalID == "" {
+	// A refusal arrives as a JSON-RPC error envelope; report it verbatim so a
+	// denied terminal is observable in the run instead of silent.
+	if json.Unmarshal(createResult, &envelope) != nil || envelope.Result == nil || envelope.Result.TerminalID == "" {
 		writeMessageNotification(sessionID, "terminal result: "+string(createResult))
 		return
 	}
-	waitResult, ok := callClient(scanner, 101, "terminal/wait_for_exit", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	terminalID := envelope.Result.TerminalID
+	waitResult, ok := callClient(scanner, 101, "terminal/wait_for_exit", map[string]interface{}{"sessionId": sessionID, "terminalId": terminalID})
 	if !ok {
 		return
 	}
-	outputResult, ok := callClient(scanner, 102, "terminal/output", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	outputResult, ok := callClient(scanner, 102, "terminal/output", map[string]interface{}{"sessionId": sessionID, "terminalId": terminalID})
 	if !ok {
 		return
 	}
-	_, _ = callClient(scanner, 103, "terminal/release", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
+	_, _ = callClient(scanner, 103, "terminal/release", map[string]interface{}{"sessionId": sessionID, "terminalId": terminalID})
 	writeMessageNotification(sessionID, "terminal result: "+string(waitResult)+" output: "+string(outputResult))
 }
 

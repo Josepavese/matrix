@@ -74,6 +74,10 @@ type Router struct {
 	// If nil, defaults to false (trust mode off).
 	trustMode func() bool
 
+	// terminalLaunchers is the owner-pinned allowlist for governed terminal
+	// launchers when trust mode is disabled.
+	terminalLaunchers middleware.TerminalLauncherPolicy
+
 	// fs and cwd enable fs/* ACP methods (agent reads/writes files via protocol).
 	fs  middleware.FS
 	cwd string
@@ -103,6 +107,12 @@ func NewRouter(resolver middleware.AgentEndpointResolver) *Router {
 			middleware.ProtocolKindA2A: a2aclient.Factory{},
 		},
 	}
+}
+
+// SetTerminalLaunchers sets the worker-scoped allowlist of owner-pinned local
+// launchers that terminal/create may run with trust mode disabled.
+func (r *Router) SetTerminalLaunchers(policy middleware.TerminalLauncherPolicy) {
+	r.terminalLaunchers = policy
 }
 
 // SetTrustMode sets the function that determines whether agent permission
@@ -298,6 +308,8 @@ func (r *Router) createClient(ctx context.Context, agentID string, cwd string, l
 		Cwd:       cwd,
 		Process:   r.proc,
 		TrustMode: r.trustMode,
+
+		TerminalLaunchers: r.terminalLaunchers,
 
 		AgentID:             agentID,
 		ElicitationFrontend: r.elicitation,

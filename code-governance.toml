@@ -143,7 +143,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-04: `matrix agent store publish --owner-only-metadata` exposes the
 # owner-only new-generation policy from issue #30. Measured 5617; no file,
 # function, parameter or branch budget is relaxed.
-"cmd/matrix" = 5617
+# 2026-12-07: the daemon wires and validates the owner-pinned terminal launcher
+# policy (issue #32). Measured 5630; no file, function, parameter or branch
+# budget is relaxed.
+"cmd/matrix" = 5630
 # 2026-09-23: the generic ACP handler reads the agent's own authMethods through
 # AgentAuthController instead of always returning a hardcoded method, and performs
 # the protocol authenticate for a method the agent published. The port gained its
@@ -230,7 +233,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # endpoint. Measured 1330; no file/function/branch budget is relaxed.
 # 2026-11-30: filesystem leases and transactional Vault writes at the provider boundary.
 # 2026-12-07: the neutral turn contracts carry the bounded caller reference.
-"internal/middleware" = 1339
+# 2026-12-07: the worker-scoped default-deny policy for owner-pinned terminal
+# launchers (issue #32) owns its parse and match rules here. Measured 1407;
+# no file, function, parameter or branch budget is relaxed.
+"internal/middleware" = 1407
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -357,7 +363,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # delivers it to the governed launcher in a runtime-owned environment entry,
 # failing closed when no turn is bound. Measured 6224; no file, function,
 # parameter or branch budget is relaxed.
-"internal/providers/agents" = 6224
+# 2026-12-07: terminal/create and the terminal handles are governed by the
+# owner-pinned launcher policy under disabled trust mode (issue #32).
+# Measured 6246; no file, function, parameter or branch budget is relaxed.
+"internal/providers/agents" = 6246
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -423,7 +432,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/providers/runapi" = 2875
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
-"cmd/mock-agent" = 802
+# 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
+# the turn, so a denial is observable on the run surface. Measured 805.
+"cmd/mock-agent" = 805
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,

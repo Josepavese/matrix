@@ -366,6 +366,31 @@ Options:
 terminal, and permission request handler. It does not automatically change a
 provider's own sandbox policy.
 
+### Pinned terminal launchers
+
+A worker that keeps trust mode off can still expose specific local launchers
+`terminal/create` may run:
+
+```bash
+matrix config set agent.terminal_launchers '["/usr/local/bin/tasks-broker"]'
+```
+
+The policy is default-deny and worker-scoped: only the exact canonical
+absolute paths the operator pinned may be launched, and each permitted launch
+still receives the run's caller reference in the runtime-owned
+`MATRIX_RUN_CALLER_REF` entry (see [API Reference](API-Reference.md)).
+Everything else stays denied with trust mode off — unlisted commands,
+shell wrappers, PATH-lookup names, agent-chosen executable paths (including
+the same binary at another path) — and so do the unrelated ACP filesystem
+requests. A pinned terminal completes through its own handle
+(`terminal/output`, `terminal/wait_for_exit`, `terminal/kill`,
+`terminal/release`); an unknown handle fails closed.
+
+The policy grants no authority: authorization for what the launcher does stays
+at the downstream broker the launcher calls. The list is a JSON array of at
+most 32 paths; an invalid value is refused by `matrix config set` and, if it
+reaches configuration another way, fails closed to exposing nothing.
+
 Agents can also ask you structured questions mid-run (ACP elicitation). This is
 **opt-in and off by default**:
 

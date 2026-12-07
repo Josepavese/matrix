@@ -21,6 +21,7 @@ import (
 	"github.com/Josepavese/matrix/internal/logic/runtimecheck"
 	"github.com/Josepavese/matrix/internal/logic/session"
 	"github.com/Josepavese/matrix/internal/logic/system_tools"
+	"github.com/Josepavese/matrix/internal/middleware"
 	matrixa2a "github.com/Josepavese/matrix/internal/providers/a2a"
 	"github.com/Josepavese/matrix/internal/providers/agents"
 	"github.com/Josepavese/matrix/internal/providers/matrixapi"
@@ -89,6 +90,15 @@ var runCmd = &cobra.Command{
 		agentRouter.SetTrustMode(func() bool {
 			return d.App.Config.GetWithDefault("agent.trust_mode", "false") == "true"
 		})
+		// Owner-pinned terminal launchers are the default-deny surface a
+		// locked-down worker exposes with trust mode disabled. An invalid
+		// value fails closed to no launchers and is reported loudly.
+		terminalLaunchers, err := middleware.ParseTerminalLauncherPolicy(d.App.Config.GetWithDefault("agent.terminal_launchers", ""))
+		if err != nil {
+			log.Error("invalid agent.terminal_launchers; no pinned terminal launchers are exposed", "event", "terminal_launcher_policy_invalid", "error", err)
+			terminalLaunchers = middleware.TerminalLauncherPolicy{}
+		}
+		agentRouter.SetTerminalLaunchers(terminalLaunchers)
 		homeDir, err := d.App.FS.UserHomeDir()
 		if err != nil {
 			log.Error("failed to determine user home directory", "error", err)

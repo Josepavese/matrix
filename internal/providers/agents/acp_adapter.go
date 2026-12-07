@@ -42,7 +42,7 @@ func (f *acpConversationFactory) NewClient(ctx context.Context, endpoint middlew
 // everything the agent asks back: filesystem, processes, and elicitation.
 func newACPClientWithHandler(ctx context.Context, deps middleware.ConversationFactoryDeps, transport middleware.AgentTransport) (ACPClient, *defaultRequestHandler) {
 	client := NewACPClient(ctx, transport)
-	handler := NewDefaultRequestHandler(deps.TrustMode).WithFS(deps.FS, deps.Cwd)
+	handler := NewDefaultRequestHandler(deps.TrustMode).WithFS(deps.FS, deps.Cwd).WithTerminalLaunchers(deps.TerminalLaunchers)
 	if deps.Process != nil {
 		handler.WithProcess(deps.Process)
 	}

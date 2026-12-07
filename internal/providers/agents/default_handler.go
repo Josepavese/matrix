@@ -37,9 +37,12 @@ type defaultRequestHandler struct {
 	fs              middleware.FS      // filesystem operations for fs/* methods
 	proc            middleware.Process // process execution for terminal/* methods
 	cwd             string             // working directory for path validation
-	notifier        middleware.ThoughtNotifier
-	notifierMu      sync.Mutex
-	extension       ExtensionRequestHandler
+	// terminalLaunchers is the owner-pinned allowlist for terminal/create when
+	// trust mode is disabled; see middleware.TerminalLauncherPolicy.
+	terminalLaunchers middleware.TerminalLauncherPolicy
+	notifier          middleware.ThoughtNotifier
+	notifierMu        sync.Mutex
+	extension         ExtensionRequestHandler
 	// elicitation is the neutral frontend port; nil means unsupported.
 	elicitation middleware.ElicitationFrontend
 	// turns holds the in-flight turn per remote session; see caller_context.go
@@ -58,7 +61,10 @@ type defaultRequestHandler struct {
 
 // terminalSession tracks a running terminal process and its accumulated output.
 type terminalSession struct {
-	id              middleware.PipedProcess
+	id middleware.PipedProcess
+	// pinned marks a launch that ran under the owner-pinned launcher policy
+	// with trust mode disabled, so its own handle may complete it.
+	pinned          bool
 	output          bytes.Buffer
 	outputByteLimit int
 	truncated       bool
@@ -99,6 +105,13 @@ func (h *defaultRequestHandler) WithProcess(proc middleware.Process) *defaultReq
 	return h
 }
 
+// WithTerminalLaunchers configures the owner-pinned launcher allowlist that
+// terminal/create consults when trust mode is disabled.
+func (h *defaultRequestHandler) WithTerminalLaunchers(policy middleware.TerminalLauncherPolicy) *defaultRequestHandler {
+	h.terminalLaunchers = policy
+	return h
+}
+
 func (h *defaultRequestHandler) WithExtensionHandler(handler ExtensionRequestHandler) *defaultRequestHandler {
 	h.extension = handler
 	return h
@@ -123,6 +136,27 @@ func (h *defaultRequestHandler) requireToolTrust(method string) error {
 		return nil
 	}
 	return fmt.Errorf("%s denied because agent.trust_mode is false", method)
+}
+
+// requireTerminalCreateTrust is the default-deny gate for launching a local
+// command. With trust mode off only an exact pinned agent.terminal_launchers
+// entry may run; the refusal names both controls so the operator sees what
+// would allow it.
+func (h *defaultRequestHandler) requireTerminalCreateTrust(command string) error {
+	if h.isTrustMode() || h.terminalLaunchers.Allows(command) {
+		return nil
+	}
+	return fmt.Errorf("terminal/create denied because agent.trust_mode is false and %q is not a pinned agent.terminal_launchers entry", command)
+}
+
+// requireTerminalHandleTrust governs the lifecycle of one terminal. A terminal
+// Matrix launched through a pinned launcher completes through its own handle
+// even with trust mode off; anything else stays behind trust mode.
+func (h *defaultRequestHandler) requireTerminalHandleTrust(method string, ts *terminalSession) error {
+	if h.isTrustMode() || ts.pinned {
+		return nil
+	}
+	return fmt.Errorf("%s denied for a terminal outside agent.terminal_launchers because agent.trust_mode is false", method)
 }
 
 func (h *defaultRequestHandler) HandleRequest(ctx context.Context, method string, params json.RawMessage) (interface{}, error) {
@@ -343,9 +377,6 @@ func pathWithin(cwd, candidate string) bool {
 // --- Terminal methods ---
 
 func (h *defaultRequestHandler) handleTerminalCreate(_ context.Context, log *slog.Logger, params json.RawMessage) (interface{}, error) {
-	if err := h.requireToolTrust("terminal/create"); err != nil {
-		return nil, err
-	}
 	if h.proc == nil {
 		log.Warn("terminal handler not configured")
 		return nil, fmt.Errorf("terminal access not available")
@@ -356,6 +387,9 @@ func (h *defaultRequestHandler) handleTerminalCreate(_ context.Context, log *slo
 		return nil, err
 	}
 
+	if err := h.requireTerminalCreateTrust(req.Command); err != nil {
+		return nil, err
+	}
 	callerRef := h.callerRefFor(req.SessionID)
 	log.Info("agent executing command", "command", req.Command, "args", req.Args, "cwd", req.WorkDir, "caller_ref_bound", callerRef != "")
 	signal := frontendevents.ACPClientTerminalToolSignal(req.Command, req.Args, req.WorkDir, nil)
@@ -370,6 +404,7 @@ func (h *defaultRequestHandler) handleTerminalCreate(_ context.Context, log *slo
 	terminalID := h.nextACPClientTerminalID()
 	ts := &terminalSession{
 		id:              pp,
+		pinned:          !h.isTrustMode(),
 		done:            make(chan struct{}),
 		outputByteLimit: terminalOutputLimit(req.OutputByteLimit),
 		toolSignal:      signal,
@@ -519,15 +554,15 @@ func (h *defaultRequestHandler) getTerminal(id string) (*terminalSession, error)
 }
 
 func (h *defaultRequestHandler) handleTerminalOutput(_ context.Context, log *slog.Logger, params json.RawMessage) (interface{}, error) {
-	if err := h.requireToolTrust("terminal/output"); err != nil {
-		return nil, err
-	}
 	id, err := terminalIDFromParams(params)
 	if err != nil {
 		return nil, err
 	}
 	ts, err := h.getTerminal(id)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTerminalHandleTrust("terminal/output", ts); err != nil {
 		return nil, err
 	}
 
@@ -547,15 +582,15 @@ func (h *defaultRequestHandler) handleTerminalOutput(_ context.Context, log *slo
 }
 
 func (h *defaultRequestHandler) handleTerminalWaitForExit(ctx context.Context, log *slog.Logger, params json.RawMessage) (interface{}, error) {
-	if err := h.requireToolTrust("terminal/wait_for_exit"); err != nil {
-		return nil, err
-	}
 	id, err := terminalIDFromParams(params)
 	if err != nil {
 		return nil, err
 	}
 	ts, err := h.getTerminal(id)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTerminalHandleTrust("terminal/wait_for_exit", ts); err != nil {
 		return nil, err
 	}
 
@@ -576,15 +611,15 @@ func (h *defaultRequestHandler) handleTerminalWaitForExit(ctx context.Context, l
 }
 
 func (h *defaultRequestHandler) handleTerminalKill(_ context.Context, log *slog.Logger, params json.RawMessage) (interface{}, error) {
-	if err := h.requireToolTrust("terminal/kill"); err != nil {
-		return nil, err
-	}
 	id, err := terminalIDFromParams(params)
 	if err != nil {
 		return nil, err
 	}
 	ts, err := h.getTerminal(id)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireTerminalHandleTrust("terminal/kill", ts); err != nil {
 		return nil, err
 	}
 
@@ -598,24 +633,22 @@ func (h *defaultRequestHandler) handleTerminalKill(_ context.Context, log *slog.
 }
 
 func (h *defaultRequestHandler) handleTerminalRelease(_ context.Context, log *slog.Logger, params json.RawMessage) (interface{}, error) {
-	if err := h.requireToolTrust("terminal/release"); err != nil {
-		return nil, err
-	}
 	id, err := terminalIDFromParams(params)
 	if err != nil {
 		return nil, err
 	}
-
+	ts, err := h.getTerminal(id)
+	if err != nil {
+		return nil, err
+	}
+	// Govern the handle before the release commits: a refused release must
+	// leave the terminal owned and killable, not half-released.
+	if err := h.requireTerminalHandleTrust("terminal/release", ts); err != nil {
+		return nil, err
+	}
 	h.terminalsMu.Lock()
-	ts, ok := h.terminals[id]
-	if ok {
-		delete(h.terminals, id)
-	}
+	delete(h.terminals, id)
 	h.terminalsMu.Unlock()
-
-	if !ok {
-		return nil, fmt.Errorf("terminal %s not found", id)
-	}
 
 	// Ensure process is cleaned up
 	_ = ts.id.Kill()

@@ -259,11 +259,16 @@ type ConversationFactory interface {
 
 // ConversationFactoryDeps bundles host capabilities exposed to protocol adapters.
 type ConversationFactoryDeps struct {
-	FS         FS
-	Cwd        string
-	Process    Process
-	TrustMode  func() bool
-	McpServers []McpServerConfig
+	FS        FS
+	Cwd       string
+	Process   Process
+	TrustMode func() bool
+	// TerminalLaunchers is the worker-scoped allowlist of owner-pinned local
+	// launchers a governed terminal/create may run with trust mode disabled.
+	// The zero value exposes nothing: without trust mode and without a pin,
+	// nothing runs.
+	TerminalLaunchers TerminalLauncherPolicy
+	McpServers        []McpServerConfig
 	// AgentID names the agent this client speaks for.
 	AgentID string
 	// ProtocolVersion is the operator's pin for the connection generation.

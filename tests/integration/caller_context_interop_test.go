@@ -15,6 +15,7 @@ import (
 	"github.com/Josepavese/matrix/internal/logic/onboarding"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
 	"github.com/Josepavese/matrix/internal/logic/session"
+	"github.com/Josepavese/matrix/internal/middleware"
 	"github.com/Josepavese/matrix/internal/providers/agents"
 	execprov "github.com/Josepavese/matrix/internal/providers/exec"
 	"github.com/Josepavese/matrix/internal/providers/matrixapi"
@@ -35,6 +36,16 @@ type callerRefStack struct {
 // ACP peer, so the caller reference travels submission -> routing -> turn
 // binding -> governed launcher like it does in production.
 func newCallerRefStack(t *testing.T) callerRefStack {
+	return newCallerRefStackWith(t, false)
+}
+
+// newCallerRefStackLocked is the worker from issue #32: trust mode disabled,
+// only the owner-pinned launcher exposed.
+func newCallerRefStackLocked(t *testing.T) callerRefStack {
+	return newCallerRefStackWith(t, true)
+}
+
+func newCallerRefStackWith(t *testing.T, locked bool) callerRefStack {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX launcher and process environment")
@@ -59,7 +70,16 @@ func newCallerRefStack(t *testing.T) callerRefStack {
 			"MATRIX_MOCK_PID_FILE=" + pidFile,
 		},
 	})
-	router.SetTrustMode(func() bool { return true })
+	if locked {
+		router.SetTrustMode(func() bool { return false })
+		policy, err := middleware.ParseTerminalLauncherPolicy(`["` + launcher + `"]`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		router.SetTerminalLaunchers(policy)
+	} else {
+		router.SetTrustMode(func() bool { return true })
+	}
 	router.SetProcess(execprov.NewProvider())
 	router.SetFS(osfs.NewFSProvider(), workspace)
 	t.Cleanup(router.Close)
@@ -183,5 +203,46 @@ func TestInteropOverlappingRunsKeepTheirOwnCallerReference(t *testing.T) {
 	}
 	if got := stack.uniqueClientPids(t); got != 1 {
 		t.Fatalf("overlapping runs must share one runtime ACP client, saw %d client processes", got)
+	}
+}
+
+// TestInteropDisabledTrustModeExposesOnlyThePinnedLauncher is issue #32's
+// acceptance on the live run surface: with trust mode disabled, the run still
+// delivers the exact caller reference to the owner-pinned launcher and
+// completes through its own terminal handle, while the same run refuses every
+// unlisted command before any process is launched.
+func TestInteropDisabledTrustModeExposesOnlyThePinnedLauncher(t *testing.T) {
+	stack := newCallerRefStackLocked(t)
+	defer stack.server.Close()
+
+	result := httpRun(t, stack.server.URL, map[string]interface{}{
+		"channel_id":     "caller.locked.ok",
+		"agent_id":       "mockpeer",
+		"workspace_path": stack.workspace,
+		"input":          callerRefPrompt,
+		"caller_ref":     "locked-reference-A",
+	})
+	output, _ := result["output"].(string)
+	if !strings.Contains(output, "caller-ref:locked-reference-A") {
+		t.Fatalf("the pinned launcher must receive the exact reference under disabled trust mode, output %q", output)
+	}
+
+	// The mock's generic echo terminal is not pinned: the same run path must
+	// refuse it by name before dispatch.
+	result = httpRun(t, stack.server.URL, map[string]interface{}{
+		"channel_id":     "caller.locked.denied",
+		"agent_id":       "mockpeer",
+		"workspace_path": stack.workspace,
+		"input":          "__TERMINAL_TEST__",
+		"caller_ref":     "locked-reference-B",
+	})
+	output, _ = result["output"].(string)
+	for _, fragment := range []string{"terminal/create denied", "agent.trust_mode is false", "agent.terminal_launchers"} {
+		if !strings.Contains(output, fragment) {
+			t.Fatalf("denied run output %q must report %q", output, fragment)
+		}
+	}
+	if strings.Contains(output, "from-mock-agent") {
+		t.Fatalf("the unpinned command must never run: %q", output)
 	}
 }
