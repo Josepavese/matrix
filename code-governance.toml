@@ -434,7 +434,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
 # the turn, so a denial is observable on the run surface. Measured 805.
-"cmd/mock-agent" = 805
+# 2026-12-08: the peer demultiplexes requests that interleave awaited responses
+# (transport.go), so concurrent runs cannot lose a request to a response read.
+# Measured 853; file and function budgets are unchanged.
+"cmd/mock-agent" = 853
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,

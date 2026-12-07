@@ -43,9 +43,13 @@ func main() {
 	}
 	peer := newACPV2PeerFromArgs(os.Args[1:])
 	scanner := bufio.NewScanner(os.Stdin)
-	for scanner.Scan() {
+	for {
+		line, ok := nextMessage(scanner)
+		if !ok {
+			break
+		}
 		var req jsonRPCRequest
-		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
+		if err := json.Unmarshal(line, &req); err != nil || req.Method == "" {
 			continue
 		}
 		resp, ok := dispatch(req, scanner, peer)
@@ -205,10 +209,10 @@ func writeTerminalRequest(sessionID string) {
 }
 
 func writeTerminalNotification(scanner *bufio.Scanner, sessionID string) {
-	if !scanner.Scan() {
+	createResult, ok := readClientMessage(scanner)
+	if !ok {
 		return
 	}
-	createResult := append([]byte(nil), scanner.Bytes()...)
 	var envelope struct {
 		Result *struct {
 			TerminalID string `json:"terminalId"`
@@ -245,17 +249,6 @@ func callClient(scanner *bufio.Scanner, id int, method string, params map[string
 		return nil, true
 	}
 	return readClientResponse(scanner)
-}
-
-func readClientResponse(scanner *bufio.Scanner) (json.RawMessage, bool) {
-	if !scanner.Scan() {
-		return nil, false
-	}
-	var resp jsonRPCResponse
-	if json.Unmarshal(scanner.Bytes(), &resp) != nil || resp.Result == nil {
-		return nil, false
-	}
-	return resp.Result, true
 }
 
 func writeMessageNotification(sessionID, text string) {
