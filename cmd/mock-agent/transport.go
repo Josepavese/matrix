@@ -12,7 +12,9 @@ import (
 var pendingRequests [][]byte
 
 // nextMessage returns the next line from the client, draining queued requests
-// first.
+// first. It is the main loop's reader; a handler awaiting one of our own
+// responses must use readClientMessage instead, or the queue would hand the
+// handler its own pending requests forever.
 func nextMessage(scanner *bufio.Scanner) ([]byte, bool) {
 	if len(pendingRequests) > 0 {
 		line := pendingRequests[0]
@@ -36,31 +38,27 @@ func isClientRequest(line []byte) bool {
 }
 
 func readClientResponse(scanner *bufio.Scanner) (json.RawMessage, bool) {
-	for {
-		line, ok := nextMessage(scanner)
-		if !ok {
-			return nil, false
-		}
-		if isClientRequest(line) {
-			pendingRequests = append(pendingRequests, line)
-			continue
-		}
-		var resp jsonRPCResponse
-		if json.Unmarshal(line, &resp) != nil || resp.Result == nil {
-			return nil, false
-		}
-		return resp.Result, true
+	line, ok := readClientMessage(scanner)
+	if !ok {
+		return nil, false
 	}
+	var resp jsonRPCResponse
+	if json.Unmarshal(line, &resp) != nil || resp.Result == nil {
+		return nil, false
+	}
+	return resp.Result, true
 }
 
 // readClientMessage returns the raw envelope of the next client response,
-// queueing any request that interleaves it.
+// queueing any request that interleaves it. It reads only the live stream:
+// re-reading the request queue here would spin on the queued requests and
+// never reach the awaited response.
 func readClientMessage(scanner *bufio.Scanner) ([]byte, bool) {
 	for {
-		line, ok := nextMessage(scanner)
-		if !ok {
+		if !scanner.Scan() {
 			return nil, false
 		}
+		line := append([]byte(nil), scanner.Bytes()...)
 		if isClientRequest(line) {
 			pendingRequests = append(pendingRequests, line)
 			continue
