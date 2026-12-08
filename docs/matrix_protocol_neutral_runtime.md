@@ -337,6 +337,11 @@ Readiness:
 - `matrix bootstrap doctor` reports `system_configured`, active agents, and setup guidance before traffic is sent;
 - `matrix agent doctor <id>` reports effective protocol endpoint data and runs an explicit, bounded ACP stdio `initialize` check with the command probe;
 - ACP stdio handshake fields include `provider_handshake_ok`, `provider_status`, `provider_handshake_error`, and safe `provider_handshake_diagnostics` such as exit code and sanitized stderr;
+- when the peer advertises the stable `auth.status` capability, the handshake
+  also reports `provider_auth_status`: the authentication `state` and, for each
+  configured account, only `label`, `description` and `active`. The account
+  `name`, `email` and `organization` fields are display-only and are never
+  logged or exported, as the ACP schema requires;
 - daemon startup reports installed ACP stdio agents as `deferred_on_demand`. These agents launch and initialize when the router first needs them. There are zero ACP stdio startup probes to drain. The status identifies the launch policy; the first request reports initializer failures with the provider's typed diagnostic;
 - doctor rejects retired Codex provider metadata and directs operators to
   `matrix install codex`, which resolves the canonical `codex-acp` registry

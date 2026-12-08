@@ -123,14 +123,15 @@ func (c *Client) handleNotification(notif *jsonRPCResponse) {
 	if notif.Method == nil {
 		return
 	}
-	if *notif.Method == "session/update" || *notif.Method == "session_info_update" {
+	switch *notif.Method {
+	case "auth/status_update":
+		c.handleAuthStatusUpdate(notif)
+	case "session/update", "session_info_update":
 		var update SessionNotification
-		if err := json.Unmarshal(notif.Params, &update); err == nil {
-			if update.SessionID != "" {
-				// Hand off and return: observers may do network I/O, and the
-				// read loop must stay free to correlate JSON-RPC responses.
-				c.enqueueSessionUpdate(update, len(notif.Params))
-			}
+		if err := json.Unmarshal(notif.Params, &update); err == nil && update.SessionID != "" {
+			// Hand off and return: observers may do network I/O, and the read
+			// loop must stay free to correlate JSON-RPC responses.
+			c.enqueueSessionUpdate(update, len(notif.Params))
 		}
 	}
 }

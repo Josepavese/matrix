@@ -1,10 +1,50 @@
 # Matrix Zed ACP Protocol Tracking
 
-Last checked: 2026-11-28.
+Last checked: 2026-12-08.
 
 The combined ACP/A2A feature matrix and exact upstream revisions live in
 [`protocol_coverage.md`](protocol_coverage.md). This file records ACP-specific
 drift decisions.
+
+## Freshness check (2026-12-08)
+
+Upstream moved on 2026-12-07: `schema-v1.35.0 -> schema-v1.36.1` and
+`schema-v2.0.0-beta.4 -> schema-v2.0.0-beta.5`. The method-set delta is
+exactly the authentication-status surface — `auth/status` (agent method),
+`auth/status_update` (client notification) and the agent `auth.status`
+capability — stabilized into the default schemas of both generations with one
+wire shape. Two more changes carry no Matrix wire surface: the `speed`
+session config-option category moved from preview to the default schema (our
+config-option categories are pass-through), and the unstable `quota/status`
+pair (`unstable_quota`) is new but not stabilized, so it is not adopted.
+
+Matrix adapts the stabilized surface: the client queries `auth/status` only
+behind the capability gate and normalizes unrecognized states to `unknown`,
+the notification is recognized and logged by state only, and `matrix agent
+doctor` reports `provider_auth_status` with the display-safe account fields
+(`label`, `description`, `active`); `name`, `email` and `organization` are
+never logged or exported, as the schema requires. The mock peer advertises
+and answers the method so the in-repo conformance surface stays current.
+
+A2A is unchanged since the last check: specification `v1.0.1`, SDK
+`a2a-go v2.9.0`; the `v1.1.0-rc` tag remains a release candidate and Matrix
+keeps serving wire version `1.0`.
+
+### acp-v2 first: already the negotiation posture
+
+Matrix has negotiated v2 first since the v2 surface landed: an unpinned
+connection requests `protocolVersion: 2` and falls back to `1` only when the
+agent refuses the number, and the per-agent `matrix agent protocol-version`
+pin remains the explicit rollback. Nothing stronger is justified today:
+
+- upstream v2 is still a preview (`v2.0.0-beta.5`); the stable wire protocol
+  is still `1`, and this very release cycle stabilized a v1 feature, so v1 is
+  an actively evolving baseline, not a legacy to push off;
+- the two real conforming v2 peers observed (Codex ACP, Claude Agent ACP) work,
+  but the known non-conforming peer (Kimi CLI) proves negotiation fallback is
+  load-bearing;
+- promoting v2 labels from `draft` waits for upstream v2 to leave beta; until
+  then the stability report says what the upstream says.
 
 ## Version 2 adoption state (2026-11-15)
 

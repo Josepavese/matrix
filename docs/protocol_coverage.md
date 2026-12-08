@@ -1,6 +1,6 @@
 # ACP and A2A Protocol Coverage
 
-Matrix implementation rechecked: 2026-11-28. Upstream snapshot: 2026-11-28.
+Matrix implementation rechecked: 2026-12-08. Upstream snapshot: 2026-12-08.
 
 This document is the Matrix source of truth for protocol feature coverage. The
 runtime capability report is the live source of truth for a specific configured
@@ -10,14 +10,20 @@ apply to every adapter.
 
 ## Upstream snapshot
 
-- ACP stable wire protocol `1`, JSON schema `schema-v1.35.0` (2026-11-23),
-  source commit `065b57951b6b2a91ac5eddd249e145d1f6d54545`. Rust crate
-  `v1.22.0` has its own artifact version.
-- ACP v2 Preview schema `schema-v2.0.0-beta.4` (2026-11-23), source commit
-  `840484ff59b3deb1314d1a74e351cd16ef052b30`. Matrix negotiates its supported
-  v2 surface with conforming peers and reports it as `draft`. Preview prompt
-  idempotency, tool/terminal cancellation, and full replay reconstruction
-  remain outside the supported Matrix contract.
+- ACP stable wire protocol `1`, JSON schema `schema-v1.36.1` (2026-12-07).
+  Rust crate `v1.23.1` has its own artifact version. The delta against
+  `schema-v1.35.0` is exactly the stabilization of authentication status:
+  the `auth/status` method, the `auth/status_update` notification and the
+  agent `auth.status` capability, in both generations with the same wire
+  shape. The `speed` session config-option category also moved from preview
+  to the default schema; Matrix passes categories through unchanged.
+- ACP v2 Preview schema `schema-v2.0.0-beta.5` (2026-12-07). Matrix negotiates
+  its supported v2 surface with conforming peers and reports it as `draft`.
+  Preview prompt idempotency, tool/terminal cancellation, and full replay
+  reconstruction remain outside the supported Matrix contract. The unstable
+  `quota/status` method and `quota/status_update` notification
+  (`unstable_quota`) are not adopted; the protocol preview is still a beta, so
+  no unstable feature joins the supported contract before it stabilizes.
 - A2A specification `v1.0.1`, release commit
   `3303592588e388e62e0f69f701af531d2f4e3991` (2026-05-28). The `v1.1.0-rc` tag
   (`78e1d6a1f7f118c8e9bc830b04a8579c1119cb78`) is a release candidate. Matrix
@@ -35,8 +41,8 @@ Authoritative sources:
 - https://agentclientprotocol.com/protocol/v1/transports
 - https://a2a-protocol.org/latest/specification/
 - https://github.com/a2aproject/A2A/releases/tag/v1.0.1
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.35.0
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.4
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.36.1
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.5
 - https://github.com/a2aproject/a2a-go/releases/tag/v2.9.0
 
 ## ACP v2 implementation evidence

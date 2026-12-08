@@ -182,6 +182,9 @@ func (p *acpV2Peer) handle(req jsonRPCRequest) (jsonRPCResponse, bool) {
 		return p.login(req), true
 	case "auth/logout":
 		return p.logout(req), true
+	case "auth/status":
+		p.record("request", req.Method, nil)
+		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
 	default:
 		p.record("request", req.Method, nil)
 		resp.Error = &jsonRPCError{Code: -32601, Message: "this peer does not implement " + req.Method}
@@ -274,6 +277,8 @@ func (p *acpV2Peer) initializeResult() json.RawMessage {
 			// session/new, session/list, session/resume, session/close,
 			// session/prompt, session/cancel and session/update.
 			"session": map[string]interface{}{},
+			// The stabilized authentication status surface of beta.5.
+			"auth": map[string]interface{}{"status": map[string]interface{}{}},
 		},
 		"info": map[string]interface{}{
 			"name":    "mock-agent",

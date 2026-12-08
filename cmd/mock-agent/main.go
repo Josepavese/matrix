@@ -74,7 +74,9 @@ func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse,
 	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {
 	case "initialize":
-		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {}}`)
+		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {"auth": {"status": {}}}}`)
+	case "auth/status":
+		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
 	case "session/new":
 		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(nextSessionID()) + `}`)
 	case "session/prompt":

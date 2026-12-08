@@ -473,7 +473,11 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # parser and fail-closed conformance check. File/function/branch budgets remain
 # unrelaxed; measured 2579 production LOC.
 # 2026-11-28: ACP stable-wire validation of boolean setters and MCP transports.
-"pkg/zedacp" = 2587
+# 2026-12-08: the stable authentication status surface (auth/status,
+# auth/status_update, the auth.status capability gate) joins both protocol
+# generations the client speaks. Measured 2667; no file, function, parameter
+# or branch budget is relaxed.
+"pkg/zedacp" = 2665
 
 [file_overrides]
 "cmd/matrix/workspace.go" = 390
