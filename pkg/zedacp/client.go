@@ -446,18 +446,6 @@ func (c *Client) SetConfigOption(ctx context.Context, req SetSessionConfigOption
 	return &res, nil
 }
 
-func (c *Client) SetSessionModel(ctx context.Context, req SetSessionModelRequest) (*SetSessionModelResponse, error) {
-	resp, err := c.doCall(ctx, "session/set_model", req)
-	if err != nil {
-		return nil, err
-	}
-	var res SetSessionModelResponse
-	if err := decodeOptionalResult(resp.Result, &res); err != nil {
-		return nil, fmt.Errorf("failed to decode session/set_model response: %w", err)
-	}
-	return &res, nil
-}
-
 func (c *Client) CancelSession(ctx context.Context, sessionID string) error {
 	return c.sendNotification(ctx, "session/cancel", map[string]interface{}{"sessionId": sessionID})
 }

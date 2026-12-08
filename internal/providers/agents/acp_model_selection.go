@@ -30,7 +30,6 @@ const (
 const (
 	acpModelConfigOptionID   = "model"
 	acpSetConfigOptionMethod = "session/set_config_option"
-	acpSetSessionModelMethod = "session/set_model"
 )
 
 // turnModelSelection is the model contract of one turn: what the caller asked
@@ -72,8 +71,7 @@ func isModelSelectionRejection(err error) bool {
 
 func isNonModelFailure(lower string) bool {
 	return isProviderAuthError(lower) || strings.Contains(lower, "timeout") ||
-		strings.Contains(lower, "connection") || strings.Contains(lower, "method not found") ||
-		strings.Contains(lower, "does not support session/set_model")
+		strings.Contains(lower, "connection") || strings.Contains(lower, "method not found")
 }
 
 func hasModelRejectionPhrase(lower string) bool {
@@ -85,11 +83,11 @@ func hasModelRejectionPhrase(lower string) bool {
 	return false
 }
 
-func modelSelectionMethod(version int) string {
-	if version < zedacp.ProtocolVersionV2 {
-		return acpSetConfigOptionMethod
-	}
-	return acpSetSessionModelMethod
+// modelSelectionMethod names the one model surface every generation defines:
+// the session configuration option. Generation only changes how the value is
+// spelled on the wire, never which method is called.
+func modelSelectionMethod(int) string {
+	return acpSetConfigOptionMethod
 }
 
 func (c *acpConversationClient) modelSelectionFailure(turn middleware.ConversationTurn, err error) error {
@@ -111,21 +109,24 @@ func (c *acpConversationClient) applyRequestedModel(ctx context.Context, session
 	if modelID == "" {
 		return middleware.ModelSelection{}, nil
 	}
-	if modelSelectionMethod(c.negotiatedProtocolVersion()) == acpSetConfigOptionMethod {
-		return c.applyModelConfigOption(ctx, sessionID, modelID, origin)
-	}
-	return c.applySessionModel(ctx, sessionID, modelID, origin)
+	return c.applyModelConfigOption(ctx, sessionID, modelID, origin)
 }
 
-// applyModelConfigOption selects the model through the version 1 session
-// configuration surface. Its response reports the session's options with their
-// current values, so the provider itself can confirm the selection; a response
-// that states nothing leaves the selection unverified with a named reason
-// instead of failing a turn the provider accepted.
+// applyModelConfigOption selects the model through the session configuration
+// surface every generation defines. The response reports the session's options
+// with their current values, so the provider itself can confirm the selection;
+// a response that states nothing leaves the selection unverified with a named
+// reason instead of failing a turn the provider accepted. The value keeps each
+// generation's spelling: version 2 discriminates the value type, version 1
+// sends the value id bare.
 func (c *acpConversationClient) applyModelConfigOption(ctx context.Context, sessionID, modelID string, origin sessionOrigin) (middleware.ModelSelection, error) {
-	resp, err := c.currentACPClient().SetConfigOption(ctx, acpSetConfigOptionRequest{
+	request := acpSetConfigOptionRequest{
 		SessionID: sessionID, ConfigID: acpModelConfigOptionID, Value: modelID,
-	})
+	}
+	if c.negotiatedProtocolVersion() >= zedacp.ProtocolVersionV2 {
+		request.Type = "id"
+	}
+	resp, err := c.currentACPClient().SetConfigOption(ctx, request)
 	if err != nil {
 		return middleware.ModelSelection{}, fmt.Errorf("requested model %q was not accepted by provider: %w", modelID, err)
 	}
@@ -133,27 +134,6 @@ func (c *acpConversationClient) applyModelConfigOption(ctx context.Context, sess
 		return middleware.ModelSelection{}, fmt.Errorf("provider did not confirm requested model %q", modelID)
 	}
 	return selectionFromEvidence(modelID, configOptionEvidence(resp.ConfigOptions, acpSetConfigOptionMethod), origin)
-}
-
-// applySessionModel selects the model through the version 2 session model
-// surface. That acknowledgement carries no model identity by protocol, so this
-// surface can apply a selection but can never attest it: the run records that
-// limitation rather than treating the applied model as confirmed.
-func (c *acpConversationClient) applySessionModel(ctx context.Context, sessionID, modelID string, origin sessionOrigin) (middleware.ModelSelection, error) {
-	setter, ok := c.currentACPClient().(interface {
-		SetSessionModel(context.Context, acpSetSessionModelRequest) (*acpSetSessionModelResponse, error)
-	})
-	if !ok {
-		return middleware.ModelSelection{}, fmt.Errorf("ACP adapter does not support session/set_model")
-	}
-	resp, err := setter.SetSessionModel(ctx, acpSetSessionModelRequest{SessionID: sessionID, ModelID: modelID})
-	if err != nil {
-		return middleware.ModelSelection{}, fmt.Errorf("requested model %q was not accepted by provider: %w", modelID, err)
-	}
-	if resp == nil {
-		return middleware.ModelSelection{}, fmt.Errorf("provider did not acknowledge requested model %q", modelID)
-	}
-	return selectionFromEvidence(modelID, sessionStateEvidence{Source: acpSetSessionModelMethod}, origin)
 }
 
 // sessionStateEvidence is what one provider response stated about the session

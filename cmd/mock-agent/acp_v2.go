@@ -163,12 +163,24 @@ func newACPV2PeerFromArgs(args []string) *acpV2Peer {
 // before it is answered, because that recording is the evidence a test asserts
 // against: a terminal login must never show up there as auth/login.
 func (p *acpV2Peer) handle(req jsonRPCRequest) (jsonRPCResponse, bool) {
-	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {
 	case "initialize":
 		return p.initialize(req), true
 	case "session/prompt":
 		return p.prompt(req)
+	case "auth/login", "authenticate":
+		return p.login(req), true
+	case "auth/logout":
+		return p.logout(req), true
+	}
+	return p.handleSessionRequest(req), true
+}
+
+// handleSessionRequest answers the simple session surfaces, the fixture's
+// session configuration option, and the recorded refusal for anything else.
+func (p *acpV2Peer) handleSessionRequest(req jsonRPCRequest) jsonRPCResponse {
+	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
+	switch req.Method {
 	case "session/new":
 		p.record("request", req.Method, nil)
 		resp.Result = json.RawMessage(`{"sessionId": "mock-session-id"}`)
@@ -178,18 +190,17 @@ func (p *acpV2Peer) handle(req jsonRPCRequest) (jsonRPCResponse, bool) {
 	case "session/resume", "session/close":
 		p.record("request", req.Method, nil)
 		resp.Result = json.RawMessage(`{}`)
-	case "auth/login", "authenticate":
-		return p.login(req), true
-	case "auth/logout":
-		return p.logout(req), true
 	case "auth/status":
 		p.record("request", req.Method, nil)
 		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
+	case "session/set_config_option":
+		p.record("request", req.Method, nil)
+		return handleSetConfigOption(req, true)
 	default:
 		p.record("request", req.Method, nil)
 		resp.Error = &jsonRPCError{Code: -32601, Message: "this peer does not implement " + req.Method}
 	}
-	return resp, true
+	return resp
 }
 
 // initialize accepts exactly what version 2 defines. The parameter names that

@@ -246,7 +246,11 @@ func probeRealACPProvider(t *testing.T, spec realACPProviderSpec) {
 	probeSessionDiscovery(ctx, t, client, initResp.Capabilities, workspace, session.SessionID)
 
 	if model := strings.TrimSpace(os.Getenv("MATRIX_REAL_ACP_MODEL")); model != "" {
-		if _, err := client.SetSessionModel(ctx, zedacp.SetSessionModelRequest{SessionID: session.SessionID, ModelID: model}); err != nil {
+		request := zedacp.SetSessionConfigOptionRequest{SessionID: session.SessionID, ConfigID: "model", Value: model}
+		if initResp.ProtocolVersion >= zedacp.ProtocolVersionV2 {
+			request.Type = "id"
+		}
+		if _, err := client.SetConfigOption(ctx, request); err != nil {
 			t.Fatalf("select requested model %s: %v", model, err)
 		}
 		t.Logf("provider=%s requested_model=%s selection_acknowledged=true", spec.name, model)

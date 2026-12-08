@@ -374,6 +374,20 @@ call. The operator confirms there is no eligible Max/Pro subscription for a
 equivalent credential available to the agent process). The
 `MATRIX_ACP_V2_ENV_FILE` gateway route is a separate, qualified path.
 
+Model selection: **one surface for every generation**. Upstream defines model
+selection only as the session configuration option (`session/set_config_option`
+with the `model` option id); neither schema generation defines a
+`session/set_model` method. The generations differ in the value spelling alone:
+version 2 discriminates the value (`type: "id"` beside the value id), version 1
+sends the value id bare. Matrix speaks both spellings and confirms the
+selection from the provider's own reported `configOptions` state - the response
+always carries the full option set - so a confirmed selection is the provider's
+statement, never the request echoed. A peer that does not accept the model
+answers `-32602` and the run is refused with the requested model named. (The
+earlier generation-based routing sent `session/set_model` on version 2, which
+no schema defines and peers answer with `Method not found`; that surface is
+removed.)
+
 OpenCode message phases: **not supplied by the provider**. Qualified on
 OpenCode v2.4.4 (2026-12-08, Linux) with a real tool-using ACP turn - one
 read-only file listing between two short answers - captured twice: at the raw

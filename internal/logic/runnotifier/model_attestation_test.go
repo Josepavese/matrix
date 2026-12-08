@@ -63,7 +63,7 @@ func TestReplayedTraceKeepsRequestedSelectedAndConfirmedApart(t *testing.T) {
 		ConfiguredModel:    "deepseek/deepseek-flash",
 		Verification:       middleware.ModelVerificationUnverified,
 		VerificationReason: middleware.ModelUnverifiedNotRepeated,
-		EvidenceSource:     "session/set_model",
+		EvidenceSource:     "session/set_config_option",
 	})
 
 	trace := replayedTrace(t, backend, run.ID)
@@ -89,7 +89,7 @@ func TestReplayedTraceKeepsRequestedSelectedAndConfirmedApart(t *testing.T) {
 		"effective_model":     "",
 		"verification":        middleware.ModelVerificationUnverified,
 		"verification_reason": middleware.ModelUnverifiedNotRepeated,
-		"evidence_source":     "session/set_model",
+		"evidence_source":     "session/set_config_option",
 	} {
 		if got := metadataString(t, event, key); got != want {
 			t.Fatalf("event %s=%q want %q (metadata %#v)", key, got, want, event.Metadata)
@@ -153,7 +153,7 @@ func TestRunPathCompositionReachesTheTraceWithModelEvidence(t *testing.T) {
 		t.Fatal("the run path lost the model selection notifier before the adapter could publish evidence")
 	}
 	forwarder.OnModelSelection(middleware.ModelSelection{
-		ConfiguredModel: "deepseek/deepseek-flash", EvidenceSource: "session/set_model",
+		ConfiguredModel: "deepseek/deepseek-flash", EvidenceSource: "session/set_config_option",
 		Verification: middleware.ModelVerificationUnverified, VerificationReason: middleware.ModelUnverifiedProviderDoesNotAttest,
 	})
 

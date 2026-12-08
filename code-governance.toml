@@ -466,7 +466,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # the flow issue #33 covers. Measured 884.
 # 2026-12-08: the mock peer reports the credential reference its child got,
 # the flow issue #34 covers. Measured 905.
-"cmd/mock-agent" = 905
+# 2026-12-08: the fixture's session configuration surface with the model
+# option (issue #36). Measured 979.
+"cmd/mock-agent" = 979
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -509,7 +511,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "cmd/matrix/run.go" = 286
 # 2026-12-08: credentialState, the mock's credential reference report. Measured
 # 295.
-"cmd/mock-agent/main.go" = 295
+# 2026-12-08: the session/set_config_option dispatch case. Measured 297.
+"cmd/mock-agent/main.go" = 297
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321

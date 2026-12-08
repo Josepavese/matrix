@@ -25,16 +25,13 @@ type attestationACPClient struct {
 	echoModel       bool
 	configOptions   []acpConfigOption
 	configErr       error
-	setModelErr     error
 	lastConfigValue string
-	lastModelID     string
 	prompts         []acpPromptRequest
 	// promptErrs is consumed one entry per prompt: a nil entry lets the prompt
 	// succeed, a non-nil one fails it. It is how a test makes the first attempt
 	// lose its session and the retry succeed.
 	promptErrs      []error
 	newSessionCalls int
-	setModelCalls   int
 	modelBySession  map[string]string
 }
 
@@ -88,6 +85,12 @@ func (c *attestationACPClient) Prompt(_ context.Context, req acpPromptRequest, _
 func (c *attestationACPClient) SetMode(context.Context, string, string) error { return nil }
 func (c *attestationACPClient) SetConfigOption(_ context.Context, req acpSetConfigOptionRequest) (*acpSetConfigOptionResponse, error) {
 	c.lastConfigValue, _ = req.Value.(string)
+	if c.modelBySession == nil {
+		c.modelBySession = map[string]string{}
+	}
+	if req.ConfigID == acpModelConfigOptionID {
+		c.modelBySession[req.SessionID] = c.lastConfigValue
+	}
 	if c.configErr != nil {
 		return nil, c.configErr
 	}
@@ -95,18 +98,6 @@ func (c *attestationACPClient) SetConfigOption(_ context.Context, req acpSetConf
 		return &acpSetConfigOptionResponse{ConfigOptions: []acpConfigOption{{ID: acpModelConfigOptionID, Current: c.lastConfigValue}}}, nil
 	}
 	return &acpSetConfigOptionResponse{ConfigOptions: c.configOptions}, nil
-}
-func (c *attestationACPClient) SetSessionModel(_ context.Context, req acpSetSessionModelRequest) (*acpSetSessionModelResponse, error) {
-	c.lastModelID = req.ModelID
-	c.setModelCalls++
-	if c.modelBySession == nil {
-		c.modelBySession = map[string]string{}
-	}
-	c.modelBySession[req.SessionID] = req.ModelID
-	if c.setModelErr != nil {
-		return nil, c.setModelErr
-	}
-	return &acpSetSessionModelResponse{}, nil
 }
 func (c *attestationACPClient) ExtRequest(context.Context, string, interface{}, interface{}) error {
 	return nil
@@ -173,7 +164,7 @@ func TestNewAndReusedContextualTurnsKeepRequestedSelectedAndConfirmedApart(t *te
 		if selection.Verification != middleware.ModelVerificationUnverified {
 			t.Fatalf("run %d: unconfirmed selection reported as %q", index+1, selection.Verification)
 		}
-		if selection.EvidenceSource != acpSetSessionModelMethod {
+		if selection.EvidenceSource != acpSetConfigOptionMethod {
 			t.Fatalf("run %d: evidence source must name the inspected response, got %q", index+1, selection.EvidenceSource)
 		}
 	}
@@ -186,8 +177,8 @@ func TestNewAndReusedContextualTurnsKeepRequestedSelectedAndConfirmedApart(t *te
 	if got := capture.receipts[1].VerificationReason; got != middleware.ModelUnverifiedNotRepeated {
 		t.Fatalf("reused run reason=%q want %q", got, middleware.ModelUnverifiedNotRepeated)
 	}
-	if fake.lastModelID != model {
-		t.Fatalf("requested model was not applied to the session: %q", fake.lastModelID)
+	if fake.lastConfigValue != model {
+		t.Fatalf("requested model was not applied to the session: %q", fake.lastConfigValue)
 	}
 }
 

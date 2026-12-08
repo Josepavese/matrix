@@ -49,7 +49,6 @@ type ClientAPI interface {
 // ClientAPI contract.
 type ExperimentalClientAPI interface {
 	ForkSession(ctx context.Context, req ForkSessionRequest) (*ForkSessionResponse, error)
-	SetSessionModel(ctx context.Context, req SetSessionModelRequest) (*SetSessionModelResponse, error)
 	ListProviders(ctx context.Context, req ListProvidersRequest) (*ListProvidersResponse, error)
 	SetProvider(ctx context.Context, req SetProvidersRequest) (*SetProvidersResponse, error)
 	DisableProvider(ctx context.Context, req DisableProvidersRequest) (*DisableProvidersResponse, error)
@@ -391,6 +390,15 @@ func (o *ConfigOption) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	o.ID = raw.ID
+	if o.ID == "" {
+		// Version 2 renamed the identifier field to configId; reading only one
+		// name would drop every option of the other generation.
+		var named struct {
+			ConfigID string `json:"configId"`
+		}
+		_ = json.Unmarshal(data, &named)
+		o.ID = named.ConfigID
+	}
 	o.Name = raw.Name
 	o.Description = raw.Description
 	o.Category = raw.Category
@@ -503,16 +511,6 @@ type SetSessionConfigOptionRequest struct {
 type SetSessionConfigOptionResponse struct {
 	ConfigOptions []ConfigOption         `json:"configOptions,omitempty"`
 	Meta          map[string]interface{} `json:"_meta,omitempty"`
-}
-
-type SetSessionModelRequest struct {
-	SessionID string                 `json:"sessionId"`
-	ModelID   string                 `json:"modelId"`
-	Meta      map[string]interface{} `json:"_meta,omitempty"`
-}
-
-type SetSessionModelResponse struct {
-	Meta map[string]interface{} `json:"_meta,omitempty"`
 }
 
 type ListProvidersRequest struct {

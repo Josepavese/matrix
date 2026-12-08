@@ -480,13 +480,13 @@ func TestAuthenticateUsesStableMethodIDOnly(t *testing.T) {
 	}
 }
 
-func TestClientExperimentalProviderModelAndStableControlSurfaces(t *testing.T) {
+func TestClientExperimentalProviderAndStableControlSurfaces(t *testing.T) {
 	transport := newMethodRecordingTransport(t, map[string]json.RawMessage{
-		"providers/list":    json.RawMessage(`{"providers":[{"id":"main","supported":["openai","anthropic"],"required":false,"current":{"apiType":"openai","baseUrl":"https://api.openai.com/v1"}}]}`),
-		"providers/set":     json.RawMessage(`{"_meta":{"ok":true}}`),
-		"providers/disable": json.RawMessage(`{}`),
-		"session/set_model": json.RawMessage(`{}`),
-		"logout":            json.RawMessage(`{}`),
+		"providers/list":            json.RawMessage(`{"providers":[{"id":"main","supported":["openai","anthropic"],"required":false,"current":{"apiType":"openai","baseUrl":"https://api.openai.com/v1"}}]}`),
+		"providers/set":             json.RawMessage(`{"_meta":{"ok":true}}`),
+		"providers/disable":         json.RawMessage(`{}`),
+		"session/set_config_option": json.RawMessage(`{"configOptions":[{"configId":"model","name":"Model","type":"select","currentValue":"claude","options":[{"value":"claude","name":"Claude"}]}]}`),
+		"logout":                    json.RawMessage(`{}`),
 	})
 	client := NewClient(context.Background(), transport)
 	defer client.Close()
@@ -511,14 +511,14 @@ func TestClientExperimentalProviderModelAndStableControlSurfaces(t *testing.T) {
 	if _, err := client.DisableProvider(context.Background(), DisableProvidersRequest{ID: "main"}); err != nil {
 		t.Fatalf("disable provider: %v", err)
 	}
-	if _, err := client.SetSessionModel(context.Background(), SetSessionModelRequest{SessionID: "sess-1", ModelID: "claude"}); err != nil {
-		t.Fatalf("set model: %v", err)
+	if _, err := client.SetConfigOption(context.Background(), SetSessionConfigOptionRequest{SessionID: "sess-1", ConfigID: "model", Type: "id", Value: "claude"}); err != nil {
+		t.Fatalf("set config option: %v", err)
 	}
 	if _, err := client.Logout(context.Background(), LogoutRequest{}); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
 	methods := transport.seenMethods()
-	want := []string{"providers/list", "providers/set", "providers/disable", "session/set_model", "logout"}
+	want := []string{"providers/list", "providers/set", "providers/disable", "session/set_config_option", "logout"}
 	if len(methods) != len(want) {
 		t.Fatalf("unexpected methods: %#v", methods)
 	}

@@ -36,7 +36,7 @@ func TestClassifyProviderFailureDetectsModelUnavailable(t *testing.T) {
 
 func TestClassifyProviderFailureRecognizesACPModelOptionRejection(t *testing.T) {
 	err := classifyProviderFailure("dsh", middleware.ProtocolEndpoint{Kind: middleware.ProtocolKindACP},
-		"session/set_model", errors.New("unknown model option: missing-model"))
+		"session/set_config_option", errors.New("unknown model option: missing-model"))
 	failure, ok := providerfailure.As(err)
 	if !ok || failure.Code != providerfailure.ModelUnavailable {
 		t.Fatalf("ACP model rejection not typed: %v", err)
@@ -52,10 +52,10 @@ func TestModelPreflightPreservesWireMethodAndRPCRejection(t *testing.T) {
 		method     string
 		negotiated string
 	}{
-		{zedacp.ProtocolVersionV1, "session/set_config_option", "1"},
-		{zedacp.ProtocolVersionV2, "session/set_model", "2"},
+		{zedacp.ProtocolVersionV1, acpSetConfigOptionMethod, "1"},
+		{zedacp.ProtocolVersionV2, acpSetConfigOptionMethod, "2"},
 	} {
-		t.Run(tc.method, func(t *testing.T) {
+		t.Run("negotiated-"+tc.negotiated, func(t *testing.T) {
 			client := &acpConversationClient{client: newScriptedAuthACPClient(tc.version),
 				endpoint: middleware.ProtocolEndpoint{Kind: middleware.ProtocolKindACP}}
 			err := client.modelSelectionFailure(middleware.ConversationTurn{AgentID: "opencode", ModelID: requested}, peer)

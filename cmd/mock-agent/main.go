@@ -82,6 +82,8 @@ func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse,
 		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
 	case "session/new":
 		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(nextSessionID()) + `}`)
+	case "session/set_config_option":
+		return handleSetConfigOption(req, false), true
 	case "session/prompt":
 		result, ok := handlePrompt(req, scanner)
 		if !ok {

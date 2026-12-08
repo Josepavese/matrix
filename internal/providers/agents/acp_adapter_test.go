@@ -154,7 +154,6 @@ type pagedListACPClient struct {
 	logouts            int
 	setModeID          string
 	setConfigReq       *acpSetConfigOptionRequest
-	setModelReq        *acpSetSessionModelRequest
 	setModelErr        error
 	setModelErrors     map[string]error
 	setModelReqs       []string
@@ -190,14 +189,6 @@ func (c *pagedListACPClient) LoadSession(_ context.Context, req acpLoadSessionRe
 func (c *pagedListACPClient) ResumeSession(_ context.Context, req acpResumeSessionRequest) (*acpResumeSessionResponse, error) {
 	c.resumeReq = &req
 	return &acpResumeSessionResponse{}, c.resumeErr
-}
-func (c *pagedListACPClient) SetSessionModel(_ context.Context, req acpSetSessionModelRequest) (*acpSetSessionModelResponse, error) {
-	c.setModelReq = &req
-	c.setModelReqs = append(c.setModelReqs, req.ModelID)
-	if err := c.setModelErrors[req.ModelID]; err != nil {
-		return nil, err
-	}
-	return &acpSetSessionModelResponse{}, c.setModelErr
 }
 func (c *pagedListACPClient) ListSessions(context.Context) (*acpListSessionsResponse, error) {
 	return c.ListSessionsWithRequest(context.Background(), acpListSessionsRequest{})
@@ -266,12 +257,16 @@ func (c *pagedListACPClient) SetMode(_ context.Context, _ string, modeID string)
 func (c *pagedListACPClient) SetConfigOption(_ context.Context, req acpSetConfigOptionRequest) (*acpSetConfigOptionResponse, error) {
 	c.setConfigReq = &req
 	if req.ConfigID == "model" {
-		if c.setModelErr != nil {
-			return nil, c.setModelErr
-		}
 		value, ok := req.Value.(string)
 		if !ok {
 			return nil, fmt.Errorf("model config value has type %T, want string", req.Value)
+		}
+		c.setModelReqs = append(c.setModelReqs, value)
+		if err := c.setModelErrors[value]; err != nil {
+			return nil, err
+		}
+		if c.setModelErr != nil {
+			return nil, c.setModelErr
 		}
 		return &acpSetConfigOptionResponse{ConfigOptions: []zedacp.ConfigOption{{ID: "model", Current: value}}}, nil
 	}
@@ -360,8 +355,8 @@ func TestExecuteTurnAppliesRequestedModelBeforePromptAndFailsClosed(t *testing.T
 		}
 		client := &acpConversationClient{client: fake, loadedSessions: map[string]bool{}}
 		_, err := client.ExecuteTurn(context.Background(), middleware.ConversationTurn{Message: "work", ModelID: "chosen-model"})
-		if fake.setModelReq == nil || fake.setModelReq.ModelID != "chosen-model" {
-			t.Fatalf("model not sent: %+v", fake.setModelReq)
+		if len(fake.setModelReqs) == 0 || fake.setModelReqs[0] != "chosen-model" {
+			t.Fatalf("model not sent: %+v", fake.setModelReqs)
 		}
 		if reject {
 			if err == nil || fake.promptReq != nil {
@@ -408,8 +403,11 @@ func TestExecuteTurnUsesOnlyAnAuthorizedFallbackModel(t *testing.T) {
 	if got := strings.Join(fake.setModelReqs, ","); got != "missing-model,safe-model" {
 		t.Fatalf("wrong model attempts: %s", got)
 	}
+	// The configuration surface attests: the authorized fallback is confirmed
+	// by the provider's own reported value, and the proof keeps both the
+	// fallback fact and the confirmed effective model.
 	if selection := notifier.selection; !selection.FallbackUsed || selection.ConfiguredModel != "safe-model" ||
-		selection.EffectiveModel != "" || selection.Verification != "unverified" || selection.FallbackReason == "" {
+		selection.EffectiveModel != "safe-model" || selection.Verification != "provider_confirmed" || selection.FallbackReason == "" {
 		t.Fatalf("fallback proof is inaccurate: %+v", selection)
 	}
 }
