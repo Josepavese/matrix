@@ -374,6 +374,31 @@ call. The operator confirms there is no eligible Max/Pro subscription for a
 equivalent credential available to the agent process). The
 `MATRIX_ACP_V2_ENV_FILE` gateway route is a separate, qualified path.
 
+OpenCode message phases: **not supplied by the provider**. Qualified on
+OpenCode v2.4.4 (2026-12-08, Linux) with a real tool-using ACP turn - one
+read-only file listing between two short answers - captured twice: at the raw
+stdio wire and in the projected run events. The provider's `agent_message_chunk`
+updates carry `text` and `messageId` only: **no `_meta` key of any kind**, and
+therefore no `messagePhase`, `message_phase` or other phase marker. Every
+projected `agent.message.delta` is correctly `unclassified`, no
+`agent.message.progress` exists, and `agent.message.final` is the byte-exact
+accumulation of the raw chunk texts (the provider chunks complete sentences
+with no trailing separators, so a narration chunk and the answer chunk
+concatenate without a space - that junction is provider chunking, not Matrix
+trimming). The chunks remain individually recoverable from the delta stream
+with their message ids.
+
+The limit is the provider's, not the projection's: the `_meta` evidence path is
+lossless (`acp._meta` is preserved verbatim on every event), so when OpenCode
+supplies a phase marker the existing channels separate it - `commentary` to
+`agent.message.progress`, `final_answer` to the final message - exactly as for
+providers that do. Until then the contract holds unchanged: classification
+comes only from explicit phases, nothing is guessed from wording, and no
+content is dropped. The qualification smoke
+(`TestSmoke_OpenCodeMessagePhaseQualification`) records the wire inventory and
+fails if either property breaks - including if OpenCode starts sending phase
+markers that Matrix does not yet classify.
+
 Codex ACP 2.6.0 was also probed with an explicit approval policy and writeable
 sandbox through `MATRIX_CODEX_LAUNCH_POLICY_CONTRACT=codex-acp-env-v1` and
 `CODEX_CONFIG={"approval_policy":"on-request","approvals_reviewer":"user","sandbox_mode":"workspace-write"}`.
