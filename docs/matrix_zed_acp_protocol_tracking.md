@@ -26,6 +26,13 @@ doctor` reports `provider_auth_status` with the display-safe account fields
 never logged or exported, as the schema requires. The mock peer advertises
 and answers the method so the in-repo conformance surface stays current.
 
+One pre-existing item the method-set diff surfaced, unchanged upstream and
+outside this delta: `elicitation/complete` (the notification an agent sends
+when a URL-mode elicitation completes) has been in the stable schema since
+before the previous snapshot and Matrix recognizes only form-mode elicitations,
+so that notification is dropped like any unknown one. It stays unadopted until
+URL-mode elicitations join the supported surface.
+
 A2A is unchanged since the last check: specification `v1.0.1`, SDK
 `a2a-go v2.9.0`; the `v1.1.0-rc` tag remains a release candidate and Matrix
 keeps serving wire version `1.0`.
