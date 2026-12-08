@@ -93,3 +93,42 @@ func TestTerminalLauncherPolicyDeduplicatesPins(t *testing.T) {
 		t.Fatal("a duplicated pin must deduplicate to one allowed launcher")
 	}
 }
+
+func TestTerminalLauncherPolicyMatchesStructuredCommandLines(t *testing.T) {
+	policy, err := ParseTerminalLauncherPolicy(`["/opt/matrix-launchers/tasks-broker"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, allowed := range []string{
+		pinnedTasksLauncher,
+		pinnedTasksLauncher + " --run-broker-call",
+		pinnedTasksLauncher + " tasks list --json",
+		pinnedTasksLauncher + "\t--flag",
+		"  " + pinnedTasksLauncher + " --flag  ",
+	} {
+		if !policy.AllowsCommandLine(allowed) {
+			t.Fatalf("command line %q must match the pin", allowed)
+		}
+	}
+	for _, denied := range []string{
+		"",
+		"   ",
+		"/bin/sh -c 'tasks list'",
+		pinnedTasksLauncher + "2",
+		pinnedTasksLauncher + "-evil --flag",
+		pinnedTasksLauncher + "/../tasks-broker-evil",
+		`"` + pinnedTasksLauncher + `" --flag`,
+		"/opt/matrix-launchers/./tasks-broker --flag",
+	} {
+		if policy.AllowsCommandLine(denied) {
+			t.Fatalf("command line %q must not match the pin", denied)
+		}
+	}
+	empty, err := ParseTerminalLauncherPolicy("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty.AllowsCommandLine(pinnedTasksLauncher + " --flag") {
+		t.Fatal("a worker with no pins matches no command line")
+	}
+}

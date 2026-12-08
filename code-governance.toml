@@ -239,7 +239,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the policy match is byte-exact with the owner's pin, which the
 # advisory binding fix made simpler than the normalised comparison. Measured
 # 1405; the baseline tightens by 2.
-"internal/middleware" = 1405
+# 2026-12-08: the policy also matches a structured command line for the
+# one-shot pinned permission approval (issue #33). Measured 1423.
+"internal/middleware" = 1423
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -371,7 +373,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # Measured 6246; no file, function, parameter or branch budget is relaxed.
 # 2026-12-08: the strict policy launch binds the exact pinned executable and a
 # runtime-assembled environment (GHSA-3h8q-f2j9-m9rq). Measured 6259.
-"internal/providers/agents" = 6259
+# 2026-12-08: the one-shot pinned permission approval for peers that ask before
+# they launch (issue #33). Measured 6318; no file, function, parameter or
+# branch budget is relaxed.
+"internal/providers/agents" = 6318
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -442,7 +447,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the peer demultiplexes requests that interleave awaited responses
 # (transport.go), so concurrent runs cannot lose a request to a response read.
 # Measured 853; file and function budgets are unchanged.
-"cmd/mock-agent" = 853
+# 2026-12-08: the mock peer asks session/request_permission before it launches,
+# the flow issue #33 covers. Measured 884.
+"cmd/mock-agent" = 884
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,

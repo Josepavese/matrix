@@ -117,6 +117,10 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 		writeTerminalNotification(scanner, params.SessionID)
 	case promptHasText(params.Prompt, "__CALLER_REF_TEST__"):
 		writeCallerRefTerminalResult(scanner, params.SessionID)
+	case promptHasText(params.Prompt, "__PINNED_PERMISSION_TEST__"):
+		writePermissionFlow(scanner, params.SessionID, os.Getenv("MATRIX_MOCK_LAUNCHER"), true)
+	case promptHasText(params.Prompt, "__UNPINNED_PERMISSION_TEST__"):
+		writePermissionFlow(scanner, params.SessionID, "echo", false)
 	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):
 		handleElicitation(scanner, params.SessionID)
 	default:
@@ -168,15 +172,49 @@ func promptHasText(prompt []promptPart, text string) bool {
 	return false
 }
 
+// writePermissionFlow is the peer that asks before it launches: a structured
+// execute permission request, then - only when the client approved it - the
+// same governed terminal call the launcher test uses. The report carries the
+// full permission outcome so a test can see which option was selected.
+func writePermissionFlow(scanner *bufio.Scanner, sessionID, command string, runTerminal bool) {
+	result, ok := callClient(scanner, 400, "session/request_permission", map[string]interface{}{
+		"sessionId": sessionID,
+		"title":     "Run the broker launcher",
+		"toolCall": map[string]interface{}{
+			"toolCallId": "tc-perm-1",
+			"title":      "Run the broker launcher",
+			"kind":       "execute",
+			"rawInput":   map[string]interface{}{"command": command},
+		},
+		"options": []map[string]string{
+			{"optionId": "reject-1", "name": "Reject", "kind": "reject_once"},
+			{"optionId": "allow-always-1", "name": "Always", "kind": "allow_always"},
+			{"optionId": "allow-once-1", "name": "Once", "kind": "allow_once"},
+		},
+	})
+	permission := "permission:no-response"
+	if ok {
+		permission = "permission:" + string(result)
+	}
+	terminal := ""
+	if runTerminal {
+		terminal = " " + callerRefTerminalOutput(scanner, sessionID)
+	}
+	writeMessageNotification(sessionID, permission+terminal)
+}
+
 // writeCallerRefTerminalResult invokes the configured launcher with constant
 // argv - no reference in the arguments, none in the prompt - and reports the
 // caller reference the runtime-owned environment carried, so the test can
 // compare it with the value the run submitted.
 func writeCallerRefTerminalResult(scanner *bufio.Scanner, sessionID string) {
+	writeMessageNotification(sessionID, callerRefTerminalOutput(scanner, sessionID))
+}
+
+func callerRefTerminalOutput(scanner *bufio.Scanner, sessionID string) string {
 	launcher := os.Getenv("MATRIX_MOCK_LAUNCHER")
 	if launcher == "" {
-		writeMessageNotification(sessionID, "caller-ref: no launcher configured")
-		return
+		return "caller-ref: no launcher configured"
 	}
 	createResult, ok := callClient(scanner, 300, "terminal/create", map[string]interface{}{
 		"sessionId": sessionID,
@@ -184,14 +222,13 @@ func writeCallerRefTerminalResult(scanner *bufio.Scanner, sessionID string) {
 		"args":      []string{},
 	})
 	if !ok {
-		return
+		return "caller-ref: no terminal response"
 	}
 	var create struct {
 		TerminalID string `json:"terminalId"`
 	}
 	if json.Unmarshal(createResult, &create) != nil || create.TerminalID == "" {
-		writeMessageNotification(sessionID, "caller-ref: no terminal")
-		return
+		return "caller-ref: no terminal"
 	}
 	_, _ = callClient(scanner, 301, "terminal/wait_for_exit", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
 	outputResult, _ := callClient(scanner, 302, "terminal/output", map[string]interface{}{"sessionId": sessionID, "terminalId": create.TerminalID})
@@ -203,7 +240,7 @@ func writeCallerRefTerminalResult(scanner *bufio.Scanner, sessionID string) {
 	if json.Unmarshal(outputResult, &parsed) == nil {
 		output = parsed.Output
 	}
-	writeMessageNotification(sessionID, "caller-ref:"+output)
+	return "caller-ref:" + output
 }
 
 func writeTerminalRequest(sessionID string) {

@@ -393,6 +393,19 @@ environment plus the run-owned reference entry, with none of the entries the
 request supplied. The launcher enforces its policy on inputs the runtime lets
 through, not on inputs a caller smuggled into its process.
 
+A peer that asks `session/request_permission` before it launches is covered by
+the same surface: with trust mode off, one structured execute request that
+names a pinned launcher (the pinned executable, arguments free) and is bound to
+the run in flight on the session is approved through its `allow_once` option.
+The approval answers that request alone — nothing is remembered, no persistent
+option is ever selected, and a request without a structured command, without a
+bound run or naming anything else stays denied. The following `terminal/create`
+still enforces the launcher policy and the runtime-assembled environment
+independently. Note that the approval is a permission answer, not a launch: a
+peer that executes the command internally instead of through the governed
+terminal gets neither the run reference nor the runtime-assembled environment,
+and the launcher's broker fails closed.
+
 The policy grants no authority: authorization for what the launcher does stays
 at the downstream broker the launcher calls. The list is a JSON array of at
 most 32 paths; an invalid value is refused by `matrix config set` and, if it

@@ -246,3 +246,48 @@ func TestInteropDisabledTrustModeExposesOnlyThePinnedLauncher(t *testing.T) {
 		t.Fatalf("the unpinned command must never run: %q", output)
 	}
 }
+
+// TestInteropDisabledTrustModeApprovesPinnedPermissionThenLaunches is issue
+// #33's acceptance on the live run surface: a peer that asks
+// session/request_permission for the exact pinned launcher, bound to the run
+// in flight, gets the one-shot approval and its launch delivers the caller
+// reference; the same request for anything unpinned stays denied and the peer
+// never launches.
+func TestInteropDisabledTrustModeApprovesPinnedPermissionThenLaunches(t *testing.T) {
+	stack := newCallerRefStackLocked(t)
+	defer stack.server.Close()
+
+	result := httpRun(t, stack.server.URL, map[string]interface{}{
+		"channel_id":     "caller.locked.perm.ok",
+		"agent_id":       "mockpeer",
+		"workspace_path": stack.workspace,
+		"input":          "__PINNED_PERMISSION_TEST__",
+		"caller_ref":     "perm-reference-A",
+	})
+	output, _ := result["output"].(string)
+	for _, fragment := range []string{`"outcome":"selected"`, "allow-once-1", "caller-ref:perm-reference-A"} {
+		if !strings.Contains(output, fragment) {
+			t.Fatalf("approved flow output %q must contain %q", output, fragment)
+		}
+	}
+	if strings.Contains(output, "allow-always-1") {
+		t.Fatalf("the persistent option must never be selected: %q", output)
+	}
+
+	result = httpRun(t, stack.server.URL, map[string]interface{}{
+		"channel_id":     "caller.locked.perm.denied",
+		"agent_id":       "mockpeer",
+		"workspace_path": stack.workspace,
+		"input":          "__UNPINNED_PERMISSION_TEST__",
+		"caller_ref":     "perm-reference-B",
+	})
+	output, _ = result["output"].(string)
+	if !strings.Contains(output, "permission:") {
+		t.Fatalf("denied flow output %q must report the permission outcome", output)
+	}
+	for _, fragment := range []string{"allow-once-1", "allow-always-1", "caller-ref:"} {
+		if strings.Contains(output, fragment) {
+			t.Fatalf("an unpinned request must never be approved or launched: %q", output)
+		}
+	}
+}

@@ -108,6 +108,40 @@ func operationFromToolKind(kind string) string {
 	return kind
 }
 
+// structuredCommand returns the exact execution a permission request names in
+// structured protocol fields, in the shapes both generations define: the
+// version 2 command subject, the tool call patch of a tool-call subject, or
+// the version 1 tool call's raw input. Free text is never read: a title or a
+// description is prompt copy and cannot name an executable.
+func (r permissionRequest) structuredCommand() string {
+	if command := commandFromStructured(r.Subject); command != "" {
+		return command
+	}
+	if toolCall, ok := r.Subject["toolCall"].(map[string]interface{}); ok {
+		if command := commandFromStructured(toolCall); command != "" {
+			return command
+		}
+	}
+	return commandFromStructured(r.ToolCall.RawInput)
+}
+
+// commandFromStructured reads the declared command fields of one structured
+// value. Only a string is accepted: a structured command is a command line,
+// and any other JSON type is refused instead of being formatted into one.
+func commandFromStructured(values map[string]interface{}) string {
+	if values == nil {
+		return ""
+	}
+	for _, key := range []string{"command", "cmd"} {
+		if text, ok := values[key].(string); ok {
+			if text = strings.TrimSpace(text); text != "" {
+				return text
+			}
+		}
+	}
+	return ""
+}
+
 // stringValue reads a structured string field, refusing any other JSON type
 // instead of formatting it into a synthetic identity.
 func stringValue(value interface{}) string {
@@ -134,6 +168,10 @@ func (h *defaultRequestHandler) handlePermissionRequest(_ context.Context, log *
 	}
 	audit.operation, audit.operationKnown = req.permissionOperation()
 	if !h.isTrustMode() {
+		// The locked-down worker's narrow escape; see tryPinnedLauncherApproval.
+		if response, handled := h.tryPinnedLauncherApproval(req, &audit, log); handled {
+			return response, nil
+		}
 		log.Info("denying permission (trust mode off)",
 			"event", "permission_denied", "options_count", len(req.Options),
 			"permission_title", audit.title, "permission_subject_type", req.permissionSubjectType(),
@@ -169,6 +207,53 @@ func (h *defaultRequestHandler) handlePermissionRequest(_ context.Context, log *
 	audit.providerResponse = frontendevents.PermissionResponseSelected
 	h.notifyPermission(audit)
 	return h.approveResponse(optionID), nil
+}
+
+// tryPinnedLauncherApproval answers the locked-down worker's narrow case: one
+// structured execute request for an exact pinned launcher, bound to the run in
+// flight, is approved with its one-shot option. The approval is the answer to
+// this request alone - nothing is remembered - and terminal/create still
+// enforces the launcher policy and its runtime-assembled environment
+// independently. Everything else stays denied.
+func (h *defaultRequestHandler) tryPinnedLauncherApproval(req permissionRequest, audit *permissionAudit, log *slog.Logger) (map[string]interface{}, bool) {
+	optionID, ok := h.approvePinnedLauncherOnce(req, audit.sessionID)
+	if !ok {
+		return nil, false
+	}
+	log.Info("approving pinned launcher permission",
+		"event", "permission_approved", "optionID", optionID, "pinned_launcher_once", true,
+		"permission_title", audit.title, "permission_subject_type", req.permissionSubjectType(),
+		"operation", audit.operation, "operation_state", audit.operationState())
+	audit.decision, audit.optionID = permissionDecisionApproved, optionID
+	audit.providerResponse = frontendevents.PermissionResponseSelected
+	h.notifyPermission(*audit)
+	return h.approveResponse(optionID), true
+}
+
+// approvePinnedLauncherOnce decides the narrow pinned-launcher approval. It
+// requires every condition: a policy with pinned launchers, a structured
+// command naming one exactly (executable pinned, arguments free), and a turn
+// bound to the session so the request belongs to the run in flight. The
+// approval selects the one-shot option only: a request offering no allow_once
+// answer would become a persistent approval and is refused. No state is kept,
+// so nothing here can approve a later request.
+func (h *defaultRequestHandler) approvePinnedLauncherOnce(req permissionRequest, sessionID string) (string, bool) {
+	if h.terminalLaunchers.Empty() {
+		return "", false
+	}
+	command := req.structuredCommand()
+	if command == "" || !h.terminalLaunchers.AllowsCommandLine(command) {
+		return "", false
+	}
+	if _, bound := h.turnBindingFor(sessionID); !bound {
+		return "", false
+	}
+	for _, opt := range req.Options {
+		if opt.Kind == "allow_once" && opt.OptionID != "" {
+			return opt.OptionID, true
+		}
+	}
+	return "", false
 }
 
 func (h *defaultRequestHandler) approveResponse(optionID string) map[string]interface{} {

@@ -89,5 +89,30 @@ func (p TerminalLauncherPolicy) Allows(command string) bool {
 	return false
 }
 
+// AllowsCommandLine reports whether a structured command line names a pinned
+// launcher. The line equals a pin, or begins with a pin followed by the
+// argument separator: the executable is the owner's pin and the arguments are
+// the launcher's own input, exactly as on terminal/create where they pass
+// through to the broker. A quoted spelling, a noncanonical path, an unpinned
+// executable and every other line answer no.
+func (p TerminalLauncherPolicy) AllowsCommandLine(commandLine string) bool {
+	commandLine = strings.TrimSpace(commandLine)
+	if commandLine == "" {
+		return false
+	}
+	if p.Allows(commandLine) {
+		return true
+	}
+	for _, allowed := range p.allowed {
+		if !strings.HasPrefix(commandLine, allowed) {
+			continue
+		}
+		if separator := commandLine[len(allowed):]; separator != "" && (separator[0] == ' ' || separator[0] == '\t') {
+			return true
+		}
+	}
+	return false
+}
+
 // Empty reports whether the worker pinned no launchers at all.
 func (p TerminalLauncherPolicy) Empty() bool { return len(p.allowed) == 0 }
