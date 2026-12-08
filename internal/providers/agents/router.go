@@ -11,6 +11,7 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/agentlaunch"
 	"github.com/Josepavese/matrix/internal/logic/logredact"
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/middleware"
 	"github.com/Josepavese/matrix/internal/providers/a2aclient"
 	"github.com/Josepavese/matrix/pkg/zedacp"
@@ -77,6 +78,9 @@ type Router struct {
 	// terminalLaunchers is the owner-pinned allowlist for governed terminal
 	// launchers when trust mode is disabled.
 	terminalLaunchers middleware.TerminalLauncherPolicy
+	// credentialEnvPolicy is the owner's pin of delivery names that may carry
+	// a run-bound credential reference into an ACP child. Empty denies all.
+	credentialEnvPolicy middleware.CredentialEnvPolicy
 
 	// fs and cwd enable fs/* ACP methods (agent reads/writes files via protocol).
 	fs  middleware.FS
@@ -113,6 +117,13 @@ func NewRouter(resolver middleware.AgentEndpointResolver) *Router {
 // launchers that terminal/create may run with trust mode disabled.
 func (r *Router) SetTerminalLaunchers(policy middleware.TerminalLauncherPolicy) {
 	r.terminalLaunchers = policy
+}
+
+// SetCredentialEnv sets the worker-scoped pin of environment names that may
+// carry a run-bound credential reference into an ACP child. The default is
+// empty: no name is ever delivered.
+func (r *Router) SetCredentialEnv(policy middleware.CredentialEnvPolicy) {
+	r.credentialEnvPolicy = policy
 }
 
 // SetTrustMode sets the function that determines whether agent permission
@@ -211,6 +222,15 @@ func (r *Router) checkAndReconnect() {
 	log := slog.With("component", "agent_router_keepalive")
 	for _, key := range agentIDs {
 		agentID, cwd, launchArgs := splitClientCacheKeyParts(key)
+		// A credential client is one-shot: when it dies the run is over or
+		// over soon, and a replacement without the bound reference would be a
+		// different client. Evict, never pre-warm.
+		if clientCacheKeyHasCredential(key) {
+			if r.evictCachedClient(key) {
+				log.Info("evicted dead credential-bound client without pre-warm", "event", "keepalive_evict_credential_client", "agent", agentID, "cwd", cwd)
+			}
+			continue
+		}
 		if !r.canSpawnFreshLifecycleClient(agentID) {
 			if r.evictCachedClient(key) {
 				log.Info("detected dead local agent client, evicted without pre-warm", "event", "keepalive_evict_dead_local_client", "agent", agentID, "cwd", cwd)
@@ -250,7 +270,7 @@ func (r *Router) preWarm(ctx context.Context, agentID string, cwd string, launch
 	delete(r.clients, key)
 
 	// Create a fresh client under the write lock
-	client, kind, err := r.createClient(ctx, agentID, cwd, launchArgs...)
+	client, kind, err := r.createClient(ctx, agentID, clientLaunch{cwd: cwd, launchArgs: launchArgs})
 	if err != nil {
 		r.mu.Unlock()
 		return err
@@ -262,11 +282,45 @@ func (r *Router) preWarm(ctx context.Context, agentID string, cwd string, launch
 	return nil
 }
 
+// bindRunCredential assembles the runtime-owned credential entry for one run's
+// ACP child. The worker pins which delivery names may carry a reference at
+// all, the referenced file must be the owner's sealed regular file, and the
+// entry replaces any same-name configuration so the runtime assembly is what
+// the child sees. The value is never read here: only the reference crosses the
+// launch boundary.
+func (r *Router) bindRunCredential(endpoint middleware.ProtocolEndpoint, credential runCredential, log *slog.Logger) (middleware.ProtocolEndpoint, error) {
+	if !credential.set() {
+		return endpoint, nil
+	}
+	if r.credentialEnvPolicy.Empty() || !r.credentialEnvPolicy.Allows(credential.env) {
+		return endpoint, fmt.Errorf("credential_ref rejected: the worker pinned no credential delivery name %q", credential.env)
+	}
+	if err := agentlaunch.ValidateCredentialFile(credential.path); err != nil {
+		return endpoint, fmt.Errorf("credential_ref rejected: %w", err)
+	}
+	env := make([]string, 0, len(endpoint.Env)+1)
+	for _, entry := range endpoint.Env {
+		if name, _, ok := strings.Cut(entry, "="); ok && name == credential.env {
+			continue
+		}
+		env = append(env, entry)
+	}
+	env = append(env, credential.env+"="+credential.path)
+	endpoint.Env = env
+	log.Info("bound run credential reference", "event", "run_credential_bound",
+		"credential_env", credential.env, "credential_digest", runconfig.RunCredentialDigest(credential.env, credential.path)[:16])
+	return endpoint, nil
+}
+
 // Route finds the matching Agent Endpoint, connects a JSON-RPC struct, and executes the Prompt.
 func (r *Router) Route(ctx context.Context, req middleware.RouteRequest) (string, string, []middleware.ToolCall, middleware.ConversationMetadata, error) {
-	cwd := r.effectiveCwd(req.WorkspacePath)
-	key := clientCacheKey(req.AgentID, cwd, req.AgentLaunchArgs...)
-	client, release, err := r.acquireRouteClient(ctx, req.AgentID, cwd, req.AgentLaunchArgs...)
+	launch := clientLaunch{
+		cwd:        r.effectiveCwd(req.WorkspacePath),
+		credential: runCredential{env: req.CredentialEnv, path: req.CredentialPath},
+		launchArgs: req.AgentLaunchArgs,
+	}
+	key := credentialClientCacheKey(req.AgentID, launch)
+	client, release, err := r.acquireRouteClient(ctx, req.AgentID, launch)
 	if err != nil {
 		return "", "", nil, middleware.ConversationMetadata{}, err
 	}
@@ -278,17 +332,21 @@ func (r *Router) Route(ctx context.Context, req middleware.RouteRequest) (string
 	return output, remoteSessionID, tools, metadata, err
 }
 
-func (r *Router) createClient(ctx context.Context, agentID string, cwd string, launchArgs ...string) (middleware.ConversationClient, middleware.ProtocolKind, error) {
+func (r *Router) createClient(ctx context.Context, agentID string, launch clientLaunch) (middleware.ConversationClient, middleware.ProtocolKind, error) {
 	log := slog.With("component", "agent_router", "agent", agentID)
 	endpoint, err := r.resolver.GetAgentEndpoint(agentID)
 	if err != nil {
 		return nil, "", fmt.Errorf("router failed to resolve endpoint for agent %s: %w", agentID, err)
 	}
-	resolved, err := agentlaunch.ResolveEndpoint(agentID, endpoint, launchArgs...)
+	resolved, err := agentlaunch.ResolveEndpoint(agentID, endpoint, launch.launchArgs...)
 	if err != nil {
 		return nil, "", fmt.Errorf("agent launch policy rejected: %w", err)
 	}
 	endpoint = resolved.Endpoint
+	endpoint, err = r.bindRunCredential(endpoint, launch.credential, log)
+	if err != nil {
+		return nil, "", err
+	}
 	// The address is where the provider lives, and this line is written whether or
 	// not anyone reads it: it goes through the redaction policy, which withholds
 	// it unless the operator opted in. The command stays: it is the local program
@@ -305,7 +363,7 @@ func (r *Router) createClient(ctx context.Context, agentID string, cwd string, l
 	}
 	client, err := factory.NewClient(r.providerClientContext(ctx), endpoint, middleware.ConversationFactoryDeps{
 		FS:        r.fs,
-		Cwd:       cwd,
+		Cwd:       launch.cwd,
 		Process:   r.proc,
 		TrustMode: r.trustMode,
 

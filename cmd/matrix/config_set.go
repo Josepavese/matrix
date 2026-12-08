@@ -21,6 +21,13 @@ var configSetCmd = &cobra.Command{
 				exitf("Error: %v", err)
 			}
 		}
+		// The credential delivery pin is a security boundary for the same
+		// reason: an unparsable value is refused at set time.
+		if args[0] == "agent.credential_env" {
+			if _, err := middleware.ParseCredentialEnvPolicy(args[1]); err != nil {
+				exitf("Error: %v", err)
+			}
+		}
 
 		mgr, cleanup, err := openConfigManager()
 		if err != nil {

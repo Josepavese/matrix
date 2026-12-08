@@ -3,10 +3,13 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type jsonRPCRequest struct {
@@ -121,6 +124,8 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 		writePermissionFlow(scanner, params.SessionID, os.Getenv("MATRIX_MOCK_LAUNCHER"), true)
 	case promptHasText(params.Prompt, "__UNPINNED_PERMISSION_TEST__"):
 		writePermissionFlow(scanner, params.SessionID, "echo", false)
+	case promptHasText(params.Prompt, "__CREDENTIAL_TEST__"):
+		writeMessageNotification(params.SessionID, credentialState())
 	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):
 		handleElicitation(scanner, params.SessionID)
 	default:
@@ -170,6 +175,26 @@ func promptHasText(prompt []promptPart, text string) bool {
 		}
 	}
 	return false
+}
+
+// credentialState reports the credential reference this child received and
+// proof it could read the owner's sealed file. The value itself is never
+// echoed: the report carries the reference and a digest of the content.
+func credentialState() string {
+	name := os.Getenv("MATRIX_MOCK_CREDENTIAL_ENV")
+	if name == "" {
+		name = "DEEPSEEK_API_KEY_FILE"
+	}
+	path := os.Getenv(name)
+	if strings.TrimSpace(path) == "" {
+		return "credential:absent"
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "credential:env=" + path + " file=unreadable"
+	}
+	sum := sha256.Sum256(content)
+	return "credential:env=" + path + " digest=" + hex.EncodeToString(sum[:6])
 }
 
 // writePermissionFlow is the peer that asks before it launches: a structured

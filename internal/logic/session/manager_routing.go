@@ -105,6 +105,8 @@ func buildRouteRequest(req middleware.ConversationRequest, meta SessionMeta, ses
 		AdditionalDirectories:    directories,
 		AgentLaunchArgs:          req.AgentLaunchArgs,
 		CallerRef:                req.CallerRef,
+		CredentialEnv:            req.CredentialEnv,
+		CredentialPath:           req.CredentialPath,
 		ThoughtNotifier:          req.Notifier,
 	}
 }

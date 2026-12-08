@@ -27,6 +27,12 @@ func (r *Router) cachedLaunchMatches(key string, client middleware.ConversationC
 	if r.resolver == nil {
 		return true, nil
 	}
+	if clientCacheKeyHasCredential(key) {
+		// The cached endpoint carries a runtime-assembled credential entry the
+		// key never records. Drift detection cannot rebuild it; the client is
+		// one-shot and dies with its run, so there is nothing to reconcile.
+		return true, nil
+	}
 	agentID, _, args := splitClientCacheKeyParts(key)
 	endpoint, err := r.resolver.GetAgentEndpoint(agentID)
 	if err != nil || !ok {

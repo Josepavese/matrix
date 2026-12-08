@@ -73,7 +73,7 @@ func TestChangedLaunchEnvironmentFailsClosedWithoutTouchingTheLease(t *testing.T
 
 	endpoint.Env = []string{"OPENCODE_ENABLE_EXA=1"}
 	router.resolver = codexPolicyResolver{endpoint: endpoint}
-	if _, err := router.getOrCreateClientLocked(ctx, "arbitrary", cwd); err == nil ||
+	if _, err := router.getOrCreateClientLocked(ctx, "arbitrary", clientLaunch{cwd: cwd}); err == nil ||
 		!strings.Contains(err.Error(), "launch declaration changed") {
 		t.Fatalf("changed environment must fail closed with the reap workflow, got %v", err)
 	}
@@ -98,7 +98,7 @@ func TestUnchangedLaunchEnvironmentReplaysTheCachedClient(t *testing.T) {
 	key := clientCacheKey("arbitrary", cwd)
 	router.clients[key] = client
 
-	reused, err := router.getOrCreateClientLocked(ctx, "arbitrary", cwd)
+	reused, err := router.getOrCreateClientLocked(ctx, "arbitrary", clientLaunch{cwd: cwd})
 	if err != nil {
 		t.Fatalf("unchanged launch declaration must replay: %v", err)
 	}

@@ -84,6 +84,21 @@ func (s *Server) resolveProtocol(agentID string) string {
 	return string(endpoint.Kind)
 }
 
+// credentialCapableEndpoint reports whether the agent is launched the only way
+// a credential reference may be delivered: a local ACP stdio child this worker
+// starts itself. Anything else - another protocol kind, a remote transport, a
+// sandboxed target - fails closed.
+func (s *Server) credentialCapableEndpoint(agentID string) bool {
+	if s.endpointResolver == nil || strings.TrimSpace(agentID) == "" {
+		return false
+	}
+	endpoint, err := s.endpointResolver.GetAgentEndpoint(agentID)
+	if err != nil {
+		return false
+	}
+	return endpoint.Kind == "acp" && strings.EqualFold(strings.TrimSpace(endpoint.Transport), "stdio") && endpoint.Sandbox == nil
+}
+
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if strings.TrimSpace(value) != "" {
@@ -99,4 +114,18 @@ func parsePositiveInt(raw string) int {
 		return 0
 	}
 	return parsed
+}
+
+func credentialEnv(ref *runCredentialRef) string {
+	if ref == nil {
+		return ""
+	}
+	return ref.Env
+}
+
+func credentialPath(ref *runCredentialRef) string {
+	if ref == nil {
+		return ""
+	}
+	return ref.Path
 }

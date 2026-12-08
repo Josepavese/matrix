@@ -79,9 +79,14 @@ type runRequest struct {
 	ActivityTimeoutSeconds int                         `json:"activity_timeout_seconds,omitempty"`
 	Context                []runtrace.ContextRef       `json:"context,omitempty"`
 	CallerRef              string                      `json:"caller_ref,omitempty"`
-	SidecarCapsules        []middleware.SidecarCapsule `json:"sidecar_capsules,omitempty"`
-	AdditionalDirectories  []string                    `json:"additional_directories,omitempty"`
-	ClientMeta             map[string]interface{}      `json:"client_meta,omitempty"`
+	// CredentialRef binds an owner-managed credential reference to exactly
+	// this run and its ACP child process. The value never enters Matrix: only
+	// the delivery name and the sealed file path are held, in memory, for the
+	// life of the run.
+	CredentialRef         *runCredentialRef           `json:"credential_ref,omitempty"`
+	SidecarCapsules       []middleware.SidecarCapsule `json:"sidecar_capsules,omitempty"`
+	AdditionalDirectories []string                    `json:"additional_directories,omitempty"`
+	ClientMeta            map[string]interface{}      `json:"client_meta,omitempty"`
 	// DeliveryContract is what the caller requires the run to leave behind and
 	// how to check it. Declared here, before the run, and recorded before
 	// dispatch: a contract agreed after the work would be a contract fitted to
@@ -89,6 +94,11 @@ type runRequest struct {
 	DeliveryContract *deliverycontract.Contract `json:"delivery_contract,omitempty"`
 	TracePolicy      runtrace.TracePolicy       `json:"trace_policy,omitempty"`
 	agentLaunchArgs  []string
+}
+
+type runCredentialRef struct {
+	Env  string `json:"env"`
+	Path string `json:"path"`
 }
 
 type runAgentConfig struct {

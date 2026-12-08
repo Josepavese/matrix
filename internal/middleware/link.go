@@ -38,9 +38,14 @@ type ConversationRequest struct {
 	SidecarCapsules          []SidecarCapsule
 	AdditionalDirectories    []string
 	AgentLaunchArgs          []string
-	CallerRef                string
-	Notifier                 ThoughtNotifier
-	NonInteractive           bool
+	// CredentialEnv and CredentialPath bind an owner-managed credential
+	// reference to this run: the delivery name the child reads the reference
+	// from, and the sealed file it points at. Empty means no reference.
+	CredentialEnv  string
+	CredentialPath string
+	CallerRef      string
+	Notifier       ThoughtNotifier
+	NonInteractive bool
 }
 
 // RunContextAttachmentRequest asks a runtime to inject provider-neutral sidecar

@@ -6,10 +6,10 @@ import (
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
-func (r *Router) acquireRouteClient(ctx context.Context, agentID, cwd string, launchArgs ...string) (middleware.ConversationClient, func(), error) {
-	key := clientCacheKey(agentID, cwd, launchArgs...)
+func (r *Router) acquireRouteClient(ctx context.Context, agentID string, launch clientLaunch) (middleware.ConversationClient, func(), error) {
+	key := credentialClientCacheKey(agentID, launch)
 	r.mu.Lock()
-	client, err := r.getOrCreateClientLocked(ctx, agentID, cwd, launchArgs...)
+	client, err := r.getOrCreateClientLocked(ctx, agentID, launch)
 	if err != nil {
 		r.mu.Unlock()
 		return nil, nil, err

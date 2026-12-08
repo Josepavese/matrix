@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
@@ -12,6 +13,11 @@ func (r *Router) lookupReusableClientForAgentWorkspace(agentID, cwd string) (mid
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, key := range r.clientKeysForBaseLocked(agentID, cwd) {
+		// A credential client belongs to the run it was bound to; no other
+		// run may pick it up through a workspace-wide lookup.
+		if clientCacheKeyHasCredential(key) {
+			continue
+		}
 		if client, ok := r.lookupReusableClientLocked(key); ok {
 			return client, true
 		}
@@ -28,6 +34,48 @@ func (r *Router) clientKeysForBaseLocked(agentID, cwd string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// credentialKeyMarker introduces the key segment that binds a client to one
+// run's credential reference. No launch argument can carry it: the segment is
+// cut off before any key is split back into arguments.
+const credentialKeyMarker = "\x01"
+
+// runCredential is the in-memory binding of one run's credential reference to
+// the client launch. It is never persisted and never logged whole: the trace
+// records only its digest.
+type runCredential struct {
+	env  string
+	path string
+}
+
+func (c runCredential) set() bool { return c.env != "" && c.path != "" }
+
+// clientLaunch is what one run needs from its client: the workspace it runs
+// in, its launch arguments, and the credential reference bound to it alone.
+type clientLaunch struct {
+	cwd        string
+	credential runCredential
+	launchArgs []string
+}
+
+// credentialClientCacheKey gives every distinct reference its own client, so
+// no two references ever share one child process, while the base key stays
+// intact for the reaper that withdraws it at the end of the run.
+func credentialClientCacheKey(agentID string, launch clientLaunch) string {
+	key := clientCacheKey(agentID, launch.cwd, launch.launchArgs...)
+	if launch.credential.set() {
+		digest := runconfig.RunCredentialDigest(launch.credential.env, launch.credential.path)
+		key += credentialKeyMarker + digest[:16]
+	}
+	return key
+}
+
+// clientCacheKeyHasCredential reports whether a key binds a credential
+// reference. Such clients are one-shot: they are never handed to another run
+// and never pre-warmed.
+func clientCacheKeyHasCredential(key string) bool {
+	return strings.Contains(key, credentialKeyMarker)
 }
 
 func clientCacheKey(agentID, cwd string, launchArgs ...string) string {
@@ -48,6 +96,9 @@ func splitClientCacheKey(key string) (string, string) {
 }
 
 func splitClientCacheKeyParts(key string) (string, string, []string) {
+	// The credential segment binds a client to one run's reference; it is not
+	// a launch argument and never comes back out of the key as one.
+	key, _, _ = strings.Cut(key, credentialKeyMarker)
 	parts := strings.Split(key, "\x00")
 	if len(parts) < 2 {
 		return key, "", nil

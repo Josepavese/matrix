@@ -39,10 +39,14 @@ type RouteRequest struct {
 	McpServers               []McpServerConfig
 	AdditionalDirectories    []string
 	AgentLaunchArgs          []string
-	CallerRef                string
-	ThoughtNotifier          ThoughtNotifier // optional: receives real-time thought/tool updates during prompt
-	StrictSession            bool            // do not recover by creating a replacement remote session
-	LiveContextAttach        bool            // true when this route is a best-effort live context injection
+	// CredentialEnv and CredentialPath carry the run-bound credential
+	// reference to the client launch; see the ConversationRequest fields.
+	CredentialEnv     string
+	CredentialPath    string
+	CallerRef         string
+	ThoughtNotifier   ThoughtNotifier // optional: receives real-time thought/tool updates during prompt
+	StrictSession     bool            // do not recover by creating a replacement remote session
+	LiveContextAttach bool            // true when this route is a best-effort live context injection
 }
 
 // ThoughtUpdateType classifies the kind of intermediate update from an agent.

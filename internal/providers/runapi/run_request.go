@@ -37,6 +37,9 @@ func decodeRunRequest(w http.ResponseWriter, r *http.Request) (runRequest, bool)
 		return runRequest{}, false
 	}
 	req.AdditionalDirectories = additionalDirectories
+	if ok := normalizeRunCredential(w, &req); !ok {
+		return runRequest{}, false
+	}
 	callerRef, err := runconfig.NormalizeCallerRef(req.CallerRef)
 	if err != nil {
 		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
@@ -89,6 +92,13 @@ func modelIDConflictMessage(agentID string) string {
 }
 
 func (s *Server) prepareRunAgentConfig(w http.ResponseWriter, req *runRequest, agentID string) bool {
+	// A credential reference is a local launch capability: it is delivered to
+	// the ACP stdio child this worker starts, and nothing else. Any other
+	// transport or target fails closed instead of carrying the reference.
+	if req.CredentialRef != nil && !s.credentialCapableEndpoint(agentID) {
+		http.Error(w, "Conflict: credential_ref requires a local ACP stdio agent; this agent is launched through another transport or target", http.StatusConflict)
+		return false
+	}
 	if req.ModelID != "" && s.endpointResolver != nil && s.resolveProtocol(agentID) != "acp" {
 		http.Error(w, modelIDConflictMessage(agentID), http.StatusConflict)
 		return false
@@ -105,6 +115,32 @@ func (s *Server) prepareRunAgentConfig(w http.ResponseWriter, req *runRequest, a
 			http.Error(w, "Conflict: agent launch policy is not applicable: "+err.Error(), http.StatusConflict)
 			return false
 		}
+	}
+	return true
+}
+
+// normalizeRunCredential validates the run-bound credential reference and the
+// only lifecycle it may be bound to: one ephemeral run with its own one-shot
+// process. The reference is a delivery name and a sealed path; the value never
+// enters Matrix.
+func normalizeRunCredential(w http.ResponseWriter, req *runRequest) bool {
+	if req.CredentialRef == nil {
+		return true
+	}
+	env, err := runconfig.NormalizeCredentialEnv(req.CredentialRef.Env)
+	if err != nil {
+		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	path, err := runconfig.NormalizeCredentialPath(req.CredentialRef.Path)
+	if err != nil {
+		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	req.CredentialRef.Env, req.CredentialRef.Path = env, path
+	if req.SessionPolicy != "new_ephemeral_delete_after_run" {
+		http.Error(w, "Bad Request: credential_ref requires session_policy=new_ephemeral_delete_after_run: the reference is bound to one ephemeral run and its one-shot process", http.StatusBadRequest)
+		return false
 	}
 	return true
 }

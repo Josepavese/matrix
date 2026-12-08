@@ -95,7 +95,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # declarations and of a conflict with the Codex launch policy, and the launch
 # metadata that says the mode is a requirement pending provider confirmation.
 # Measured 996; no file/function/branch ceiling is relaxed.
-"internal/logic/agentlaunch" = 1006
+# 2026-12-08: the sealed credential-file checks a run's credential_ref is
+# validated with at the launch (issue #34). Measured 1039.
+"internal/logic/agentlaunch" = 1039
 # 2026-06-18: public-release hardening adds runtime endpoint auth coverage
 # and PAL/vault initialization checks. 2026-06-23 adds SSOT agent launch
 # argument override commands for trusted local provider policy. 2026-08-04
@@ -146,7 +148,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-07: the daemon wires and validates the owner-pinned terminal launcher
 # policy (issue #32). Measured 5630; no file, function, parameter or branch
 # budget is relaxed.
-"cmd/matrix" = 5630
+# 2026-12-08: the agent.credential_env pin wiring (issue #34). Measured 5641.
+"cmd/matrix" = 5641
 # 2026-09-23: the generic ACP handler reads the agent's own authMethods through
 # AgentAuthController instead of always returning a hardcoded method, and performs
 # the protocol authenticate for a method the agent published. The port gained its
@@ -212,7 +215,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # constraints and are met by splitting.
 # 2026-12-07: the routed turn carries the run-bound caller reference to the
 # governed launcher layer (issue #31).
-"internal/logic/session" = 5952
+# 2026-12-08: the run credential reference passes through run routing (issue
+# #34). Measured 5954.
+"internal/logic/session" = 5954
 # 2026-07-19: stable ACP v1.19/A2A v1.0.1 protocol-neutral request and
 # capability surfaces; retired credential models were deleted.
 # 2026-09-24: provider-neutral remote session identity carries verification
@@ -241,7 +246,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 1405; the baseline tightens by 2.
 # 2026-12-08: the policy also matches a structured command line for the
 # one-shot pinned permission approval (issue #33). Measured 1423.
-"internal/middleware" = 1423
+# 2026-12-08: CredentialEnvPolicy, the owner's pin of delivery names for run
+# credential references (issue #34). Measured 1482.
+"internal/middleware" = 1482
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -376,7 +383,13 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the one-shot pinned permission approval for peers that ask before
 # they launch (issue #33). Measured 6318; no file, function, parameter or
 # branch budget is relaxed.
-"internal/providers/agents" = 6318
+# 2026-12-08: the one-shot pinned permission approval for peers that ask before
+# they launch (issue #33). Measured 6318; no file, function, parameter or
+# branch budget is relaxed.
+# 2026-12-08: the run credential binding, its one-shot client isolation and
+# the runtime-owned delivery entry (issue #34), grouped in clientLaunch so no
+# function parameter budget is relaxed. Measured 6390.
+"internal/providers/agents" = 6390
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -439,7 +452,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # Increase by the measured HTTP contract delta.
 # 2026-12-07: POST /v1/runs accepts a bounded opaque caller reference, binds it
 # to the run and records only its digest (issue #31).
-"internal/providers/runapi" = 2875
+# 2026-12-08: the run credential reference: decode, lifecycle gate, transport
+# gate and digest-only evidence (issue #34). Measured 2942.
+"internal/providers/runapi" = 2942
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -449,7 +464,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # Measured 853; file and function budgets are unchanged.
 # 2026-12-08: the mock peer asks session/request_permission before it launches,
 # the flow issue #33 covers. Measured 884.
-"cmd/mock-agent" = 884
+# 2026-12-08: the mock peer reports the credential reference its child got,
+# the flow issue #34 covers. Measured 905.
+"cmd/mock-agent" = 905
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -487,6 +504,12 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "pkg/zedacp" = 2665
 
 [file_overrides]
+# 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
+# pin. Measured 286.
+"cmd/matrix/run.go" = 286
+# 2026-12-08: credentialState, the mock's credential reference report. Measured
+# 295.
+"cmd/mock-agent/main.go" = 295
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321
@@ -507,7 +530,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/providers/agents/default_handler.go" = 590
 "internal/providers/agents/router.go" = 480
 "internal/providers/agents/router_observer.go" = 400
-"internal/providers/runapi/runs.go" = 300
+# 2026-12-08: run.credential.bound evidence (digest only). Measured 309.
+"internal/providers/runapi/runs.go" = 309
 "pkg/zedacp/client.go" = 510
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2
 # renamed the identifier field and reading one name loses every method of the other.

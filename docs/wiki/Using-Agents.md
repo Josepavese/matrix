@@ -411,6 +411,35 @@ at the downstream broker the launcher calls. The list is a JSON array of at
 most 32 paths; an invalid value is refused by `matrix config set` and, if it
 reaches configuration another way, fails closed to exposing nothing.
 
+### Run credential references
+
+An orchestrator that owns a provider credential can bind it to exactly one run
+without registering the secret and without its value ever entering Matrix. The
+submitter includes `credential_ref` on `POST /v1/runs`:
+
+```json
+"credential_ref": {"env": "DEEPSEEK_API_KEY_FILE", "path": "/run/owner/7f3a.key"},
+"session_policy": "new_ephemeral_delete_after_run"
+```
+
+The `path` is the owner's sealed file (absolute, canonical, owner-only: mode
+0600 or 0400) and the `env` names where the agent reads the reference. The
+worker pins which delivery names are allowed at all:
+
+```bash
+matrix config set agent.credential_env '["DEEPSEEK_API_KEY_FILE"]'
+```
+
+Default is empty: nothing is ever delivered. The run requires an ephemeral
+`session_policy` and a local ACP stdio agent; anything else fails closed. Only
+the reference crosses the launch boundary — the value stays in the sealed file,
+and the trace records a digest of the reference alone. The child is one-shot:
+its process is terminated when the run ends, cancels or fails, and the
+reference is withdrawn with it. No other run can resolve it: the binding is
+per-run and in-memory. Generic `terminal/create` execution never sees the
+value or the reference. On Windows the capability is refused (POSIX owner-only
+mode has no meaning there).
+
 Agents can also ask you structured questions mid-run (ACP elicitation). This is
 **opt-in and off by default**:
 

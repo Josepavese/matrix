@@ -423,6 +423,7 @@ Common configuration keys:
 | `daemon_api_key` | JSON-RPC daemon authentication; generated separately on first daemon startup if absent |
 | `agent.trust_mode` | Auto-approve tool requests (`true` or `false`, default: `false`) |
 | `agent.terminal_launchers` | JSON array of absolute paths of the owner-pinned local launchers `terminal/create` may run with trust mode off (default: none) |
+| `agent.credential_env` | JSON array of environment names a run's `credential_ref` may be delivered under to an ACP stdio child (default: none) |
 
 When `matrix run` owns the bbolt vault, config and agent commands use the
 authenticated runtime storage broker published inside the PAL. The CLI does

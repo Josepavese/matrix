@@ -52,7 +52,7 @@ func resolveForLogging(t *testing.T, address string) string {
 	t.Helper()
 	logs := captureRouterLog(t)
 	router := NewRouter(redactionEndpointResolver{address: address})
-	if _, _, err := router.createClient(context.Background(), "neutral-agent", t.TempDir()); err == nil {
+	if _, _, err := router.createClient(context.Background(), "neutral-agent", clientLaunch{cwd: t.TempDir()}); err == nil {
 		t.Fatal("the probe kind has no factory: createClient must stop after logging the endpoint")
 	}
 	line := strings.TrimSpace(logs.String())

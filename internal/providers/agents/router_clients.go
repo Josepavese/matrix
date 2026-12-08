@@ -175,12 +175,12 @@ func (r *Router) MaterializeAgentSession(ctx context.Context, agentID string, re
 func (r *Router) getOrCreateClient(ctx context.Context, agentID string, cwd string, launchArgs ...string) (middleware.ConversationClient, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.getOrCreateClientLocked(ctx, agentID, cwd, launchArgs...)
+	return r.getOrCreateClientLocked(ctx, agentID, clientLaunch{cwd: cwd, launchArgs: launchArgs})
 }
 
-func (r *Router) getOrCreateClientLocked(ctx context.Context, agentID string, cwd string, launchArgs ...string) (middleware.ConversationClient, error) {
-	key := clientCacheKey(agentID, cwd, launchArgs...)
-	log := slog.With("component", "agent_router", "agent", agentID, "cwd", cwd)
+func (r *Router) getOrCreateClientLocked(ctx context.Context, agentID string, launch clientLaunch) (middleware.ConversationClient, error) {
+	key := credentialClientCacheKey(agentID, launch)
+	log := slog.With("component", "agent_router", "agent", agentID, "cwd", launch.cwd)
 	if cached := r.clients[key]; cached != nil {
 		matches, err := r.cachedLaunchMatches(key, cached)
 		if err != nil {
@@ -198,7 +198,7 @@ func (r *Router) getOrCreateClientLocked(ctx context.Context, agentID string, cw
 		r.rememberClientTombstoneLocked(key, stale)
 	}
 	delete(r.clients, key)
-	client, kind, err := r.createClient(ctx, agentID, cwd, launchArgs...)
+	client, kind, err := r.createClient(ctx, agentID, launch)
 	if err != nil {
 		return nil, err
 	}

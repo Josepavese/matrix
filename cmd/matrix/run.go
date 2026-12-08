@@ -99,6 +99,15 @@ var runCmd = &cobra.Command{
 			terminalLaunchers = middleware.TerminalLauncherPolicy{}
 		}
 		agentRouter.SetTerminalLaunchers(terminalLaunchers)
+		// The credential delivery names a run-bound reference may be exposed
+		// under. Default-deny: no pin, no delivery. An invalid value fails
+		// closed to no names and is reported loudly.
+		credentialEnv, err := middleware.ParseCredentialEnvPolicy(d.App.Config.GetWithDefault("agent.credential_env", ""))
+		if err != nil {
+			log.Error("invalid agent.credential_env; no run credential reference is delivered", "event", "credential_env_policy_invalid", "error", err)
+			credentialEnv = middleware.CredentialEnvPolicy{}
+		}
+		agentRouter.SetCredentialEnv(credentialEnv)
 		homeDir, err := d.App.FS.UserHomeDir()
 		if err != nil {
 			log.Error("failed to determine user home directory", "error", err)

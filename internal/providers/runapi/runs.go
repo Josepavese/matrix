@@ -49,6 +49,7 @@ func (s *Server) startRun(req runRequest, agentID, runID string) (runtrace.Run, 
 	}
 	s.appendRouteEvents(run, req.AgentID, agentID, req.agentLaunchArgs)
 	s.appendCallerRefEvidence(run, req.CallerRef)
+	s.appendCredentialEvidence(run, req.CredentialRef)
 	s.appendSidecarEvents(run, req.SidecarCapsules)
 	s.appendInputEvidence(run, req.Input)
 	return run, nil
@@ -64,6 +65,19 @@ func (s *Server) appendCallerRefEvidence(run runtrace.Run, callerRef string) {
 	_, _ = s.runStore.AppendEvent(runtrace.Event{
 		RunID: run.ID, Kind: "run.caller_ref.accepted", Actor: "matrix", Status: runtrace.StatusCompleted,
 		ContentDigest: runconfig.CallerRefDigest(callerRef),
+	})
+}
+
+// appendCredentialEvidence records that a run carried a credential reference
+// and its digest only. The delivery name and the referenced path never enter
+// the trace; the value never enters Matrix at all.
+func (s *Server) appendCredentialEvidence(run runtrace.Run, ref *runCredentialRef) {
+	if ref == nil {
+		return
+	}
+	_, _ = s.runStore.AppendEvent(runtrace.Event{
+		RunID: run.ID, Kind: "run.credential.bound", Actor: "matrix", Status: runtrace.StatusCompleted,
+		ContentDigest: runconfig.RunCredentialDigest(ref.Env, ref.Path),
 	})
 }
 
@@ -272,6 +286,8 @@ func (s *Server) route(ctx context.Context, exec runExecution, prepared sessionS
 			AdditionalDirectories: req.AdditionalDirectories,
 			AgentLaunchArgs:       req.agentLaunchArgs,
 			CallerRef:             req.CallerRef,
+			CredentialEnv:         credentialEnv(req.CredentialRef),
+			CredentialPath:        credentialPath(req.CredentialRef),
 			Notifier:              notifier,
 			NonInteractive:        true,
 		})
