@@ -390,12 +390,19 @@ func (h *defaultRequestHandler) handleTerminalCreate(_ context.Context, log *slo
 	if err := h.requireTerminalCreateTrust(req.Command); err != nil {
 		return nil, err
 	}
+	// A policy launch is strict: the pinned executable and a runtime-assembled
+	// environment, never the request's own entries.
+	strict := !h.isTrustMode()
 	callerRef := h.callerRefFor(req.SessionID)
 	log.Info("agent executing command", "command", req.Command, "args", req.Args, "cwd", req.WorkDir, "caller_ref_bound", callerRef != "")
 	signal := frontendevents.ACPClientTerminalToolSignal(req.Command, req.Args, req.WorkDir, nil)
 	signal.Metadata["run_caller_ref_bound"] = callerRef != ""
 	signal = h.beginClientTool(signal, params)
-	pp, err := h.proc.StartPiped(req.commandSpec(callerRef))
+	spec := req.commandSpec(callerRef)
+	if strict {
+		spec = req.strictCommandSpec(callerRef)
+	}
+	pp, err := h.proc.StartPiped(spec)
 	if err != nil {
 		h.failClientTool(signal)
 		return nil, fmt.Errorf("command start failed: %w", err)

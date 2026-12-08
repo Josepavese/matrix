@@ -236,7 +236,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-07: the worker-scoped default-deny policy for owner-pinned terminal
 # launchers (issue #32) owns its parse and match rules here. Measured 1407;
 # no file, function, parameter or branch budget is relaxed.
-"internal/middleware" = 1407
+# 2026-12-08: the policy match is byte-exact with the owner's pin, which the
+# advisory binding fix made simpler than the normalised comparison. Measured
+# 1405; the baseline tightens by 2.
+"internal/middleware" = 1405
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -366,7 +369,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-07: terminal/create and the terminal handles are governed by the
 # owner-pinned launcher policy under disabled trust mode (issue #32).
 # Measured 6246; no file, function, parameter or branch budget is relaxed.
-"internal/providers/agents" = 6246
+# 2026-12-08: the strict policy launch binds the exact pinned executable and a
+# runtime-assembled environment (GHSA-3h8q-f2j9-m9rq). Measured 6259.
+"internal/providers/agents" = 6259
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.

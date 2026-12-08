@@ -154,3 +154,69 @@ func copyFileForTest(t *testing.T, source, target string) {
 		t.Fatal(err)
 	}
 }
+
+// TestDisabledTrustModeBindsTheExactExecutableAndRuntimeEnvironment are the
+// two binding controls of the strict policy: the checked string is the
+// executed string, and the child environment is assembled by the runtime and
+// not by the request.
+func TestDisabledTrustModeBindsTheExactExecutableAndRuntimeEnvironment(t *testing.T) {
+	launcher := newCallerRefLauncher(t)
+	handler, proc := newUntrustedHandler(t, launcher)
+	handler.BindTurnContext(context.Background(), "sess-a", "ext-7f3a.correlation")
+
+	// A noncanonical spelling of the pinned path is a different command to the
+	// policy: check and execution must use one and the same string.
+	dir := filepath.Dir(launcher)
+	base := filepath.Base(launcher)
+	for _, spelling := range []string{
+		dir + "/./" + base,
+		dir + "/sub/../" + base,
+		dir + "//" + base,
+	} {
+		params, _ := json.Marshal(map[string]interface{}{"sessionId": "sess-a", "command": spelling})
+		_, err := handler.HandleRequest(context.Background(), "terminal/create", params)
+		if err == nil {
+			t.Fatalf("noncanonical spelling %q must be refused", spelling)
+		}
+	}
+	if got := len(proc.specs); got != 0 {
+		t.Fatalf("the process provider captured %d launches, want 0", got)
+	}
+
+	// The permitted launch runs with a runtime-assembled environment: the run
+	// owned reference entry and no entry the request supplied.
+	params, _ := json.Marshal(map[string]interface{}{
+		"sessionId": "sess-a",
+		"command":   launcher,
+		"args":      []string{"--run-broker-call"},
+		"env": []map[string]string{
+			{"name": "MATRIX_FAKE_GRANTED", "value": "1"},
+			{"name": "PATH", "value": "/tmp/attacker"},
+			{"name": "HOME", "value": "/tmp/attacker"},
+		},
+	})
+	result, err := handler.HandleRequest(context.Background(), "terminal/create", params)
+	if err != nil {
+		t.Fatalf("pinned launcher must run, got %v", err)
+	}
+	m, ok := result.(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected map result, got %T", result)
+	}
+	terminalID, ok := m["terminalId"].(string)
+	if !ok || terminalID == "" {
+		t.Fatalf("expected terminalId, got %#v", m)
+	}
+	waitTerminalForTest(t, handler, terminalID)
+	output := outputTerminalForTest(t, handler, terminalID)
+	if text, ok := output["output"].(string); !ok || text != "ext-7f3a.correlation" {
+		t.Fatalf("launcher output = %#v, want the exact reference", output)
+	}
+	spec := proc.lastSpec(t)
+	if len(spec.Env) != 1 || spec.Env[0] != "MATRIX_RUN_CALLER_REF=ext-7f3a.correlation" {
+		t.Fatalf("child environment = %q, want only the run-owned reference entry", spec.Env)
+	}
+	if spec.Runner != launcher {
+		t.Fatalf("runner = %q, want the exact pinned string", spec.Runner)
+	}
+}

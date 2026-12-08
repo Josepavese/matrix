@@ -72,17 +72,17 @@ func normalizePinnedLauncher(entry string) (string, error) {
 	return path, nil
 }
 
-// Allows reports whether a command names a pinned launcher. The request
-// spelling is canonicalised and compared exactly: a symlink, a bare name and
-// every unpinned path answer no, so the default stays deny.
+// Allows reports whether a command names a pinned launcher. The comparison is
+// byte-exact with the owner's pin, so the string the policy checked is the
+// string the process provider executes: a noncanonical spelling of a pinned
+// path, a symlink, a bare name and every unpinned path answer no and the
+// default stays deny.
 func (p TerminalLauncherPolicy) Allows(command string) bool {
-	path := strings.TrimSpace(command)
-	if path == "" || !filepath.IsAbs(path) {
+	if command == "" {
 		return false
 	}
-	path = filepath.Clean(path)
 	for _, allowed := range p.allowed {
-		if path == allowed {
+		if command == allowed {
 			return true
 		}
 	}

@@ -12,13 +12,18 @@ func TestTerminalLauncherPolicyAllowsOnlyPinnedAbsolutePaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	for _, allowed := range []string{pinnedTasksLauncher, "/opt/matrix-launchers/deploy-broker", pinnedTasksLauncher + "/."} {
+	for _, allowed := range []string{pinnedTasksLauncher, "/opt/matrix-launchers/deploy-broker"} {
 		if !policy.Allows(allowed) {
 			t.Fatalf("pinned launcher %q must be allowed", allowed)
 		}
 	}
 	for _, denied := range []string{
 		"",
+		pinnedTasksLauncher + "/.",
+		"/opt/matrix-launchers/./tasks-broker",
+		"/opt/matrix-launchers/sub/../tasks-broker",
+		"/opt/matrix-launchers//tasks-broker",
+		" tasks-broker-path-with-space " + pinnedTasksLauncher,
 		"tasks-broker",
 		"./tasks-broker",
 		"/usr/bin/sh",

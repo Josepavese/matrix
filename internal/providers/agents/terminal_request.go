@@ -65,3 +65,17 @@ func (h *defaultRequestHandler) parseTerminalCreateRequest(params json.RawMessag
 func (r terminalCreateRequest) commandSpec(callerRef string) middleware.CommandSpec {
 	return middleware.CommandSpec{Runner: r.Command, Args: r.Args, Dir: r.WorkDir, Env: append(r.Env, runconfig.CallerRefEnv+"="+callerRef)}
 }
+
+// strictCommandSpec is the owner-pinned policy launch: the exact canonical
+// executable the policy checked, and an environment the runtime assembles -
+// the daemon's own environment plus the run-owned reference entry, with no
+// entry the request supplied. The launcher enforces its policy on inputs the
+// runtime lets through, not on inputs the caller smuggled into its process.
+func (r terminalCreateRequest) strictCommandSpec(callerRef string) middleware.CommandSpec {
+	return middleware.CommandSpec{
+		Runner: r.Command,
+		Args:   r.Args,
+		Dir:    r.WorkDir,
+		Env:    []string{runconfig.CallerRefEnv + "=" + callerRef},
+	}
+}
