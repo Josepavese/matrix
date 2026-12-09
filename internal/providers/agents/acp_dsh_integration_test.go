@@ -40,7 +40,7 @@ func TestRealDSHStrictExternalAttach(t *testing.T) {
 			cancel()
 			t.Fatal("ACP client does not expose strict attach")
 		}
-		info, err := attacher.AttachExistingRemoteSession(ctx, id, workspace)
+		info, err := attacher.AttachExistingRemoteSession(ctx, id, workspace, nil)
 		_ = client.Close()
 		cancel()
 		if err != nil {
@@ -79,7 +79,7 @@ func TestRealDSHExternalResumePrompt(t *testing.T) {
 	if !ok {
 		t.Fatal("ACP client does not expose strict attach")
 	}
-	receipt, err := attacher.AttachExistingRemoteSession(ctx, id, workspace)
+	receipt, err := attacher.AttachExistingRemoteSession(ctx, id, workspace, nil)
 	if err != nil {
 		t.Fatalf("strict external attach: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestRealDSHSyntheticContextSurvivesStrictAttach(t *testing.T) {
 			_ = client.Close()
 			t.Fatal("ACP client does not expose strict attach")
 		}
-		receipt, err := attacher.AttachExistingRemoteSession(ctx, created.SessionID, workspace)
+		receipt, err := attacher.AttachExistingRemoteSession(ctx, created.SessionID, workspace, nil)
 		if err != nil || receipt.RemoteSessionID != created.SessionID {
 			_ = client.Close()
 			t.Fatalf("strict external attach attempt %d: %+v err=%v", attempt, receipt, err)

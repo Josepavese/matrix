@@ -255,7 +255,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the subagent projection thought types (issue #37). Measured 1484.
 # 2026-12-09: the MCP binding fields on the request and turn contracts
 # (issue #38). Measured 1490.
-"internal/middleware" = 1490
+"internal/middleware" = 1507
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -402,7 +402,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
 # 2026-12-09: the one-shot credential client teardown and strict resume
 # (issue #39). Measured 6520.
-"internal/providers/agents" = 6520
+"internal/providers/agents" = 6531
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -469,7 +469,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # gate and digest-only evidence (issue #34). Measured 2942.
 # 2026-12-09: the run authority registry and MCP binding request surface
 # (issue #38). Measured 3041.
-"internal/providers/runapi" = 3041
+"internal/providers/runapi" = 3052
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -487,7 +487,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the run-association and mount fixture (issue #38). Measured 1115.
 # 2026-12-09: the shared run-association name constant import. Measured 1116.
 # 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
-"cmd/mock-agent" = 1199
+# 2026-12-09: the read-only action facts and load-mount recording (issues #40,
+# #41). Measured 1209.
+"cmd/mock-agent" = 1209
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,

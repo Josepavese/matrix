@@ -1,11 +1,37 @@
 package middleware
 
+import "strings"
+
 // SandboxPolicy is an explicit execution contract, independent of provider ID.
 // Native permissions configure tool decisions; Container supplies OS isolation.
 type SandboxPolicy struct {
 	NativeContract string            `json:"native_contract,omitempty"`
 	NativeProfile  string            `json:"native_profile,omitempty"`
 	Container      *ContainerSandbox `json:"container,omitempty"`
+	// MCPBindings is the explicit boundary configuration for operator-approved
+	// MCP tool servers inside this sandbox: the names of the bindings the
+	// boundary admits. Nothing else is admitted - the run request still only
+	// selects a name, and the sandbox, permission policy and terminal path
+	// stay in force.
+	MCPBindings []string `json:"mcp_bindings,omitempty"`
+}
+
+// AdmitsMCPBinding reports whether this boundary explicitly admits the named
+// operator-approved binding.
+func (p *SandboxPolicy) AdmitsMCPBinding(name string) bool {
+	if p == nil {
+		return false
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	for _, admitted := range p.MCPBindings {
+		if strings.TrimSpace(admitted) == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ContainerSandbox requires an existing engine, cached Linux image, and explicit

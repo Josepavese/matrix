@@ -406,6 +406,20 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Operator-approved MCP tool bindings under a sandbox: **supported** when the
+sandbox boundary explicitly admits the named binding (`mcp_bindings` in the
+boundary configuration). The run request still selects only a name, the
+sandbox, the native permission policy and the governed terminal path stay in
+force, and a boundary that does not admit the binding fails the run at the
+mount, naming the boundary condition. A credential reference is separate: it
+still requires a non-sandboxed local launch until its own sandboxed delivery
+is qualified.
+
+The selected binding is carried through strict resume and load: a resumed
+session mounts exactly what the run authorized - a binding run resumes with
+its mount and its own run association, a run without the binding resumes with
+none - while the session itself is verified byte for byte.
+
 Operator-approved MCP tool bindings: **supported on both generations** (both
 schema generations define `mcpServers` in session setup). An operator pins a
 named tool server under `mcp_binding.<name>.<field>` (`command`/`args`/`env` or

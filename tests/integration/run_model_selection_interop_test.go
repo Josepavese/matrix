@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Josepavese/matrix/internal/middleware"
+
 	"github.com/Josepavese/matrix/internal/logic/memstore"
 	"github.com/Josepavese/matrix/internal/logic/onboarding"
 	"github.com/Josepavese/matrix/internal/logic/runconfig"
@@ -33,6 +35,14 @@ type modelStack struct {
 // configuration surface.
 func newModelStack(t *testing.T, args ...string) modelStack {
 	t.Helper()
+	return newModelStackSandbox(t, nil, args...)
+}
+
+// newModelStackSandbox builds the same worker with an explicit sandbox
+// boundary, for the qualification of operator-approved MCP bindings inside a
+// sandboxed ACP worker.
+func newModelStackSandbox(t *testing.T, sandbox *middleware.SandboxPolicy, args ...string) modelStack {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX launcher and process environment")
 	}
@@ -49,7 +59,7 @@ func newModelStack(t *testing.T, args ...string) modelStack {
 		t.Fatal(err)
 	}
 	resolver := &realAgentResolver{protocol: "stdio", bin: mockBin, args: args,
-		env: []string{"MOCK_AGENT_CREDENTIAL_PATH=" + credential}}
+		env: []string{"MOCK_AGENT_CREDENTIAL_PATH=" + credential}, sandbox: sandbox}
 	router := agents.NewRouter(resolver)
 	router.SetTrustMode(func() bool { return true })
 	router.SetProcess(execprov.NewProvider())
@@ -59,6 +69,13 @@ func newModelStack(t *testing.T, args ...string) modelStack {
 		Storage:   store,
 		Localizer: staticLocalizer{},
 	}), nil)
+	// The run credential delivery pin, configured exactly as an owner would,
+	// for the runs that carry a process-bound reference.
+	if policy, err := middleware.ParseCredentialEnvPolicy(`["DEEPSEEK_API_KEY_FILE"]`); err != nil {
+		t.Fatal(err)
+	} else {
+		router.SetCredentialEnv(policy)
+	}
 	// The synthetic operator-approved binding of the MCP binding contract:
 	// a named tool server a run may select, whose definition the caller never
 	// supplies.

@@ -102,9 +102,11 @@ func (s *Server) prepareRunAgentConfig(w http.ResponseWriter, req *runRequest, a
 	// An MCP binding mounts into the local ACP stdio child and its run
 	// association reaches the mounted server through runtime-owned state:
 	// the same local-launch capability a credential reference needs, and the
-	// same fail-closed answer for anything else.
-	if req.MCPBinding != "" && !s.credentialCapableEndpoint(agentID) {
-		http.Error(w, "Conflict: mcp_binding requires a local ACP stdio agent; this agent is launched through another transport or target", http.StatusConflict)
+	// same fail-closed answer for anything else - except a sandboxed worker
+	// whose boundary explicitly admits the named binding, which is the
+	// qualified sandbox path.
+	if req.MCPBinding != "" && !s.mcpCapableEndpoint(agentID, req.MCPBinding) {
+		http.Error(w, "Conflict: mcp_binding requires a local ACP stdio agent or a sandbox boundary that admits the binding by name; this agent is launched through another transport or target", http.StatusConflict)
 		return false
 	}
 	if req.ModelID != "" && s.endpointResolver != nil && s.resolveProtocol(agentID) != "acp" {

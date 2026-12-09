@@ -287,7 +287,10 @@ func (c *acpConversationClient) attachVerifiedSession(ctx context.Context, turn 
 	if !turn.StrictSession || c.isLoadedSession(turn.RemoteSessionID) {
 		return sessionOriginUnknown, false, nil
 	}
-	info, err := c.AttachExistingRemoteSession(ctx, turn.RemoteSessionID, cwd)
+	if _, err := c.turnMCPServers(turn.McpServers); err != nil {
+		return sessionOriginUnknown, false, err
+	}
+	info, err := c.AttachExistingRemoteSession(ctx, turn.RemoteSessionID, cwd, turn.McpServers)
 	if err != nil {
 		return sessionOriginUnknown, true, err
 	}

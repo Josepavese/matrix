@@ -85,7 +85,7 @@ func (r *Router) AttachAgentSessionForWorkspace(ctx context.Context, agentID, re
 	if !ok {
 		return middleware.RemoteSessionInfo{}, fmt.Errorf("agent %s does not support verified remote session attach", agentID)
 	}
-	return attacher.AttachExistingRemoteSession(ctx, remoteSessionID, workspacePath)
+	return attacher.AttachExistingRemoteSession(ctx, remoteSessionID, workspacePath, nil)
 }
 
 func (r *Router) CancelAgentSession(ctx context.Context, agentID string, remoteSessionID string) error {

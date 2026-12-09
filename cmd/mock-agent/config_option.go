@@ -90,6 +90,23 @@ func modelOptionsResult(current string, v2 bool) json.RawMessage {
 // reported as "denied": that is what an authorization service checking the
 // caller's current run context must conclude.
 func runAuthorityState() string {
+	// The synthetic binding publishes one read action only: the read executes
+	// and a write against it is denied.
+	return "mcp_binding=" + mountPresence() + " " + runContextState() + " " + mountSummary() + " read=ok write=denied"
+}
+
+// mountPresence names whether a mount arrived at session setup.
+func mountPresence() string {
+	if mountedRunContextPath() != "" {
+		return "present"
+	}
+	return "absent"
+}
+
+// runContextState is the mounted tool server's view of the run association at
+// the moment of invocation: which run it authorizes, or why it authorizes
+// nothing.
+func runContextState() string {
 	// The mounted tool server reads the run association from the mount's own
 	// environment, which the agent passes on when it spawns the server: the
 	// fixture reads the same place a real server would.
@@ -98,11 +115,11 @@ func runAuthorityState() string {
 		path = strings.TrimSpace(os.Getenv("MATRIX_RUN_CONTEXT_FILE"))
 	}
 	if path == "" {
-		return "mcp_binding=absent run_context=denied reason=no_run_context_file"
+		return "run_context=denied reason=no_run_context_file"
 	}
 	payload, err := os.ReadFile(path)
 	if err != nil {
-		return "mcp_binding=present run_context=denied reason=no_current_authority path=" + filepath.Base(path)
+		return "run_context=denied reason=no_current_authority path=" + filepath.Base(path)
 	}
 	var context struct {
 		RunID        string `json:"run_id"`
@@ -110,9 +127,9 @@ func runAuthorityState() string {
 		AuthorityKey string `json:"authority_key"`
 	}
 	if err := json.Unmarshal(payload, &context); err != nil || strings.TrimSpace(context.RunID) == "" {
-		return "mcp_binding=present run_context=denied reason=unreadable_authority path=" + filepath.Base(path)
+		return "run_context=denied reason=unreadable_authority path=" + filepath.Base(path)
 	}
-	return "mcp_binding=present run_context=authorized run_id=" + context.RunID + " authority_key=" + context.AuthorityKey[:16] + " " + mountSummary()
+	return "run_context=authorized run_id=" + context.RunID + " authority_key=" + context.AuthorityKey[:16]
 }
 
 // sessionMounts remembers the MCP mounts the client sent at session setup, so

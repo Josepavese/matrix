@@ -216,7 +216,7 @@ func TestAttachExistingSessionReportsListFailureButResumesExactID(t *testing.T) 
 		client: fake, cwd: "/workspace", loadedSessions: map[string]bool{},
 		sessionCapabilities: middleware.ConversationSessionCapabilities{List: true, Resume: true},
 	}
-	info, err := client.AttachExistingRemoteSession(context.Background(), "external-id", "/workspace")
+	info, err := client.AttachExistingRemoteSession(context.Background(), "external-id", "/workspace", nil)
 	if err != nil || info.RemoteSessionID != "external-id" || info.VerificationMethod != "session/resume" || !strings.Contains(info.ListWarning, "list temporarily unavailable") {
 		t.Fatalf("attach receipt=%+v err=%v", info, err)
 	}
@@ -229,7 +229,7 @@ func TestAttachExistingSessionPreservesListFailureWhenResumeAlsoFails(t *testing
 	fake := &pagedListACPClient{ctx: context.Background(), listErr: errors.New("list temporarily unavailable"), resumeErr: errors.New("unknown session")}
 	client := &acpConversationClient{client: fake, cwd: "/workspace", loadedSessions: map[string]bool{},
 		sessionCapabilities: middleware.ConversationSessionCapabilities{List: true, Resume: true}}
-	_, err := client.AttachExistingRemoteSession(context.Background(), "external-id", "/workspace")
+	_, err := client.AttachExistingRemoteSession(context.Background(), "external-id", "/workspace", nil)
 	if err == nil || !strings.Contains(err.Error(), "list temporarily unavailable") || !strings.Contains(err.Error(), "unknown session") {
 		t.Fatalf("attach lost one of the provider errors: %v", err)
 	}

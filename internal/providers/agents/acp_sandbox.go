@@ -52,8 +52,10 @@ func (c *acpConversationClient) validateSandboxTurn(turn middleware.Conversation
 	if len(turn.Tools) > 0 {
 		return fmt.Errorf("sandbox host extension tools are not configured")
 	}
-	if len(turn.McpServers) > 0 {
-		return fmt.Errorf("sandbox MCP servers require explicit boundary configuration")
+	for _, server := range turn.McpServers {
+		if !c.endpoint.Sandbox.AdmitsMCPBinding(server.Name) {
+			return fmt.Errorf("sandbox MCP servers require explicit boundary configuration: %q is not admitted by this boundary", server.Name)
+		}
 	}
 	if len(turn.AdditionalDirectories) > 0 {
 		return fmt.Errorf("sandbox additional directories require explicit mounts")

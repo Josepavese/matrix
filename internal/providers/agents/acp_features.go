@@ -73,8 +73,10 @@ func (c *acpConversationClient) validatePromptContent(blocks []middleware.Conten
 }
 
 func (c *acpConversationClient) validateMCPServers(servers []acpMcpServerConfig) error {
-	if c.endpoint.Sandbox != nil && len(servers) > 0 {
-		return fmt.Errorf("sandbox MCP servers require a separately governed execution boundary")
+	for _, server := range servers {
+		if c.endpoint.Sandbox != nil && !c.endpoint.Sandbox.AdmitsMCPBinding(server.Name) {
+			return fmt.Errorf("sandbox MCP servers require a separately governed execution boundary: %q is not admitted by this boundary", server.Name)
+		}
 	}
 	for _, server := range servers {
 		switch strings.ToLower(strings.TrimSpace(server.Type)) {

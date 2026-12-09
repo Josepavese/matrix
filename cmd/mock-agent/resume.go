@@ -55,6 +55,7 @@ func handleSessionLoad(req jsonRPCRequest) jsonRPCResponse {
 			return resp
 		}
 	}
+	recordSessionMounts(req.Params)
 	sessionLoadMu.Lock()
 	lastLoadedSession = params.SessionID
 	lastSessionID = params.SessionID
@@ -75,5 +76,5 @@ func resumeCredentialState() string {
 	if loaded != "" {
 		resumed = loaded
 	}
-	return "process:" + strconv.Itoa(os.Getpid()) + " session:" + current + " resumed_session:" + resumed + " load_attempts:" + strconv.Itoa(attempts) + " " + credentialState()
+	return "process:" + strconv.Itoa(os.Getpid()) + " session:" + current + " resumed_session:" + resumed + " load_attempts:" + strconv.Itoa(attempts) + " " + credentialState() + " " + mountSummary() + " " + runContextState()
 }

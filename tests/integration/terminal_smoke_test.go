@@ -25,6 +25,7 @@ type realAgentResolver struct {
 	args     []string
 	env      []string
 	wsAddr   string // used for ws protocol
+	sandbox  *middleware.SandboxPolicy
 }
 
 func (r *realAgentResolver) GetAgentEndpoint(_ string) (middleware.ProtocolEndpoint, error) {
@@ -42,6 +43,7 @@ func (r *realAgentResolver) GetAgentEndpoint(_ string) (middleware.ProtocolEndpo
 		Command:   r.bin,
 		Args:      r.args,
 		Env:       r.env,
+		Sandbox:   r.sandbox,
 	}, nil
 }
 

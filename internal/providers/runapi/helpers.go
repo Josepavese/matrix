@@ -16,6 +16,7 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
+	"github.com/Josepavese/matrix/internal/middleware"
 )
 
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
@@ -157,14 +158,33 @@ func runAuthorityContextPath(dir, agentID, workspace, binding string) string {
 // starts itself. Anything else - another protocol kind, a remote transport, a
 // sandboxed target - fails closed.
 func (s *Server) credentialCapableEndpoint(agentID string) bool {
-	if s.endpointResolver == nil || strings.TrimSpace(agentID) == "" {
+	endpoint, ok := s.localACPEndpoint(agentID)
+	return ok && endpoint.Sandbox == nil
+}
+
+// mcpCapableEndpoint reports whether a named operator-approved MCP binding may
+// mount on this agent: the same local-launch capability, extended to a
+// sandboxed worker whose boundary explicitly admits the binding by name.
+func (s *Server) mcpCapableEndpoint(agentID, bindingName string) bool {
+	endpoint, ok := s.localACPEndpoint(agentID)
+	if !ok {
 		return false
+	}
+	if endpoint.Sandbox == nil {
+		return true
+	}
+	return endpoint.Sandbox.AdmitsMCPBinding(bindingName)
+}
+
+func (s *Server) localACPEndpoint(agentID string) (middleware.ProtocolEndpoint, bool) {
+	if s.endpointResolver == nil || strings.TrimSpace(agentID) == "" {
+		return middleware.ProtocolEndpoint{}, false
 	}
 	endpoint, err := s.endpointResolver.GetAgentEndpoint(agentID)
 	if err != nil {
-		return false
+		return middleware.ProtocolEndpoint{}, false
 	}
-	return endpoint.Kind == "acp" && strings.EqualFold(strings.TrimSpace(endpoint.Transport), "stdio") && endpoint.Sandbox == nil
+	return endpoint, endpoint.Kind == "acp" && strings.EqualFold(strings.TrimSpace(endpoint.Transport), "stdio")
 }
 
 func firstNonEmpty(values ...string) string {

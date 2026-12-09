@@ -49,7 +49,15 @@ func (c *acpConversationClient) remoteSessionInfo(session acpSessionInfo) middle
 
 // AttachExistingRemoteSession never creates a session and never sends a prompt.
 // A successful resume/load RPC is the provider's proof for this exact ID.
-func (c *acpConversationClient) AttachExistingRemoteSession(ctx context.Context, remoteSessionID, workspacePath string) (middleware.RemoteSessionInfo, error) {
+func (c *acpConversationClient) AttachExistingRemoteSession(ctx context.Context, remoteSessionID, workspacePath string, mcpServers []middleware.McpServerConfig) (middleware.RemoteSessionInfo, error) {
+	// The resumed session must carry exactly the mounts the run authorized:
+	// nil keeps the client's factory mounts, and a list - even an empty one -
+	// is authoritative, so a run that selected a binding resumes with it and
+	// a run without one resumes with none.
+	mounts := cloneACPMCPServers(c.mcpServers)
+	if mcpServers != nil {
+		mounts = toZedACPMCPServers(mcpServers)
+	}
 	remoteSessionID = strings.TrimSpace(remoteSessionID)
 	if remoteSessionID == "" {
 		return middleware.RemoteSessionInfo{}, fmt.Errorf("remote session ID is required")
@@ -69,7 +77,7 @@ func (c *acpConversationClient) AttachExistingRemoteSession(ctx context.Context,
 	if err != nil {
 		return middleware.RemoteSessionInfo{}, err
 	}
-	method, err := c.verifyExistingSession(ctx, remoteSessionID, workspacePath)
+	method, err := c.verifyExistingSession(ctx, remoteSessionID, workspacePath, mounts)
 	if err != nil {
 		if info.ListWarning != "" {
 			return middleware.RemoteSessionInfo{}, fmt.Errorf("%s; %w", info.ListWarning, err)
@@ -130,10 +138,10 @@ func verifyListedSessionCwd(reported, requested string) error {
 	return nil
 }
 
-func (c *acpConversationClient) verifyExistingSession(ctx context.Context, remoteSessionID, workspacePath string) (string, error) {
+func (c *acpConversationClient) verifyExistingSession(ctx context.Context, remoteSessionID, workspacePath string, mounts []acpMcpServerConfig) (string, error) {
 	var resumeErr error
 	if c.sessionCapabilities.Resume {
-		resp, err := c.currentACPClient().ResumeSession(ctx, acpResumeSessionRequest{SessionID: remoteSessionID, Cwd: workspacePath, McpServers: cloneACPMCPServers(c.mcpServers)})
+		resp, err := c.currentACPClient().ResumeSession(ctx, acpResumeSessionRequest{SessionID: remoteSessionID, Cwd: workspacePath, McpServers: cloneACPMCPServers(mounts)})
 		if err == nil {
 			if err := c.applySessionMode(ctx, fromZedACPResumeSession(resp), remoteSessionID, slog.Default()); err != nil {
 				return "", err
@@ -145,7 +153,7 @@ func (c *acpConversationClient) verifyExistingSession(ctx context.Context, remot
 	if !c.sessionCapabilities.Load {
 		return "", fmt.Errorf("provider_failure: resume: %w", resumeErr)
 	}
-	resp, err := c.currentACPClient().LoadSession(ctx, acpLoadSessionRequest{SessionID: remoteSessionID, Cwd: workspacePath, McpServers: cloneACPMCPServers(c.mcpServers)}, nil)
+	resp, err := c.currentACPClient().LoadSession(ctx, acpLoadSessionRequest{SessionID: remoteSessionID, Cwd: workspacePath, McpServers: cloneACPMCPServers(mounts)}, nil)
 	if err != nil {
 		if resumeErr != nil {
 			return "", fmt.Errorf("provider_failure: resume: %w; load: %w", resumeErr, err)

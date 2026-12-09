@@ -244,9 +244,11 @@ type ConversationSessionMaterializer interface {
 }
 
 // ConversationSessionAttacher verifies a known remote ID without sending a prompt
-// or creating a replacement session. Listing is optional.
+// or creating a replacement session. Listing is optional. The mount list is
+// what the resumed session must carry - nil keeps the client's own mounts, and
+// a list - even an empty one - is authoritative.
 type ConversationSessionAttacher interface {
-	AttachExistingRemoteSession(ctx context.Context, remoteSessionID, workspacePath string) (RemoteSessionInfo, error)
+	AttachExistingRemoteSession(ctx context.Context, remoteSessionID, workspacePath string, mcpServers []McpServerConfig) (RemoteSessionInfo, error)
 }
 
 // ConversationHealth is an optional interface for cached clients that can report liveness.
