@@ -119,7 +119,7 @@ func (s *Server) bindRunAuthority(req runRequest, agentID, runID string) (runAut
 	if err := os.MkdirAll(s.runAuthorityDir, 0o700); err != nil {
 		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q run association: %w", name, err)
 	}
-	context := runconfig.NewRunContext(runID, agentID, time.Now())
+	context := runconfig.NewRunContext(runID, agentID, req.CallerRef, time.Now())
 	if err := runconfig.WriteRunContext(path, context); err != nil {
 		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q run association: %w", name, err)
 	}
@@ -159,7 +159,13 @@ func runAuthorityContextPath(dir, agentID, workspace, binding string) string {
 // sandboxed target - fails closed.
 func (s *Server) credentialCapableEndpoint(agentID string) bool {
 	endpoint, ok := s.localACPEndpoint(agentID)
-	return ok && endpoint.Sandbox == nil
+	if !ok {
+		return false
+	}
+	// A sandboxed worker receives a reference only when its boundary declared
+	// the capability; the delivery, ownership and retirement restrictions are
+	// the same either way.
+	return endpoint.Sandbox == nil || endpoint.Sandbox.RunCredentials
 }
 
 // mcpCapableEndpoint reports whether a named operator-approved MCP binding may

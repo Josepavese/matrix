@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -45,11 +46,9 @@ func (m *Manager) routeResolvedSession(ctx context.Context, req middleware.Conve
 	}
 	log.Info("routing channel input", "event", "route_started", "logical_session", sessionID, "requested_agent", agentID, "input_len", len(req.Input))
 
-	queue := m.getOrCreateQueue(channelID)
-	seq := queue.NextSeq()
-	meta, effectiveAgentID := m.resolveRouteMeta(sessionID, agentID)
-	if meta.Mode == "" {
-		meta.Mode = modeImplementation
+	queue, seq, meta, effectiveAgentID, err := m.prepareRouteDispatch(req, channelID, sessionID, agentID)
+	if err != nil {
+		return "", err
 	}
 	if header, ok := notifier.(interface{ SetLogicalSession(string, string) }); ok {
 		header.SetLogicalSession(sessionID, meta.WorkspaceID)
@@ -82,6 +81,54 @@ func (m *Manager) routeResolvedSession(ctx context.Context, req middleware.Conve
 		log.Info("completed routed turn", "event", "route_completed", "logical_session", sessionID, "agent", effectiveAgentID, "response_len", len(responseTxt), "tool_calls", len(toolCalls))
 	}
 	return responseTxt, routeErr
+}
+
+// prepareRouteDispatch stages the queue position and the session metadata,
+// and enforces the exact routing contract before anything is dispatched.
+func (m *Manager) prepareRouteDispatch(req middleware.ConversationRequest, channelID, sessionID, agentID string) (*sessionqueue.OrderedMerge, int, SessionMeta, string, error) {
+	queue := m.getOrCreateQueue(channelID)
+	seq := queue.NextSeq()
+	meta, effectiveAgentID := m.resolveRouteMeta(sessionID, agentID)
+	if meta.Mode == "" {
+		meta.Mode = modeImplementation
+	}
+	// When the caller pins the expected logical session, this is the point
+	// that owns dispatch and must prove the match before any prompt, provider
+	// credential or MCP mount.
+	if err := m.validateExpectedSession(req, sessionID, meta); err != nil {
+		return nil, 0, SessionMeta{}, "", err
+	}
+	return queue, seq, meta, effectiveAgentID, nil
+}
+
+// validateExpectedSession enforces the exact routing contract of a governed
+// caller: the dispatched session must be the exact one the caller named - the
+// same channel binding the caller read back, on the same agent and canonical
+// workspace. With no expectation, the ordinary workspace-affinity behavior is
+// untouched. A changed or foreign session fails here, before the prompt, the
+// provider credential and the MCP mount.
+func (m *Manager) validateExpectedSession(req middleware.ConversationRequest, sessionID string, meta SessionMeta) error {
+	expected := strings.TrimSpace(req.ExpectedLogicalSessionID)
+	if expected == "" {
+		return nil
+	}
+	state, err := m.getChannelState(req.ChannelID)
+	if err != nil || strings.TrimSpace(state.ActiveSessionID) != expected {
+		return fmt.Errorf("expected logical session %s is not the active session of this channel: refusing to route", expected)
+	}
+	if strings.TrimSpace(sessionID) != expected {
+		return fmt.Errorf("expected logical session %s, got %s: refusing to route", expected, strings.TrimSpace(sessionID))
+	}
+	if strings.TrimSpace(meta.AgentID) != "" && strings.TrimSpace(req.AgentID) != "" && strings.TrimSpace(meta.AgentID) != strings.TrimSpace(req.AgentID) {
+		return fmt.Errorf("expected logical session %s belongs to another agent: refusing to route", expected)
+	}
+	if strings.TrimSpace(req.WorkspacePath) != "" && strings.TrimSpace(meta.WorkspacePath) != "" {
+		want, got := filepath.Clean(strings.TrimSpace(req.WorkspacePath)), filepath.Clean(strings.TrimSpace(meta.WorkspacePath))
+		if want != got {
+			return fmt.Errorf("expected logical session %s belongs to another workspace: refusing to route", expected)
+		}
+	}
+	return nil
 }
 
 func buildRouteRequest(req middleware.ConversationRequest, meta SessionMeta, sessionID, message string) middleware.RouteRequest {

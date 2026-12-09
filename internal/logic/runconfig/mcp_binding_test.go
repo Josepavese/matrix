@@ -1,6 +1,7 @@
 package runconfig
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +36,7 @@ func TestNormalizeMCPBindingRefusesAmbiguousDefinitions(t *testing.T) {
 
 func TestRunContextLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "context.json")
-	context := NewRunContext("run-1", "opencode", time.Now())
+	context := NewRunContext("run-1", "opencode", "", time.Now())
 	if err := WriteRunContext(path, context); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestRunContextLifecycle(t *testing.T) {
 	}
 	// A retained server is rebound to the next run: the file never keeps the
 	// previous run's identity.
-	next := NewRunContext("run-2", "opencode", time.Now())
+	next := NewRunContext("run-2", "opencode", "", time.Now())
 	if err := WriteRunContext(path, next); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestRunContextLifecycle(t *testing.T) {
 	}
 	// Owner-only permissions: the file states who may act and must not be
 	// writable by the work it authorizes.
-	if err := WriteRunContext(path, NewRunContext("run-3", "opencode", time.Now())); err != nil {
+	if err := WriteRunContext(path, NewRunContext("run-3", "opencode", "", time.Now())); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
@@ -105,7 +106,7 @@ func TestMCPBindingEveryRefusalPath(t *testing.T) {
 }
 
 func TestRunContextRefusalPaths(t *testing.T) {
-	if err := WriteRunContext("", NewRunContext("run", "agent", time.Now())); err == nil {
+	if err := WriteRunContext("", NewRunContext("run", "agent", "", time.Now())); err == nil {
 		t.Fatal("an empty path must be refused")
 	}
 	path := filepath.Join(t.TempDir(), "context.json")
@@ -135,7 +136,7 @@ func TestRunContextRefusalPaths(t *testing.T) {
 func TestRunContextStorageFailurePaths(t *testing.T) {
 	dir := t.TempDir()
 	// A write whose parent does not exist fails and is reported.
-	if err := WriteRunContext(filepath.Join(dir, "absent", "context.json"), NewRunContext("run", "agent", time.Now())); err == nil {
+	if err := WriteRunContext(filepath.Join(dir, "absent", "context.json"), NewRunContext("run", "agent", "", time.Now())); err == nil {
 		t.Fatal("an unwritable location must be reported")
 	}
 	// A withdraw of something that is not a removable file fails and is
@@ -146,5 +147,34 @@ func TestRunContextStorageFailurePaths(t *testing.T) {
 	}
 	if err := RemoveRunContext(nested); err == nil {
 		t.Fatal("a failed withdraw must be reported")
+	}
+}
+
+func TestRunContextCarriesTheValidatedCallerRef(t *testing.T) {
+	now := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
+	with := NewRunContext("run-1", "opencode", "caller-A", now)
+	if with.CallerRef != "caller-A" {
+		t.Fatalf("caller ref must round-trip, got %q", with.CallerRef)
+	}
+	without := NewRunContext("run-1", "opencode", "", now)
+	if without.CallerRef != "" {
+		t.Fatalf("an absent caller ref stays absent, got %q", without.CallerRef)
+	}
+	// The authority key covers the full bound identity: a different caller is
+	// a different authorization.
+	if with.AuthorityKey == without.AuthorityKey {
+		t.Fatal("the authority key must attest the caller reference too")
+	}
+	// An invalid reference never enters the association.
+	invalid := NewRunContext("run-1", "opencode", "bad\x00ref", now)
+	if invalid.CallerRef != "" {
+		t.Fatalf("an invalid caller ref must not enter the association, got %q", invalid.CallerRef)
+	}
+	encoded, err := json.Marshal(with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"caller_ref":"caller-A"`) {
+		t.Fatalf("the protected association must carry the reference: %s", encoded)
 	}
 }

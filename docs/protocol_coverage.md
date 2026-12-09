@@ -406,6 +406,26 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Run credentials inside a sandbox: **supported** when the sandbox boundary
+declares the capability (`run_credentials`). Under it, a sandboxed worker
+carries worker-owned, process-bound references with the same restrictions as
+outside the sandbox - approved variable names, immutable owner-managed file
+paths, per-process delivery and retirement with the run. Without the declared
+capability a sandboxed worker never receives one.
+
+The protected run association also carries the submitter's validated opaque
+`caller_ref`, so a mounted server can correlate the first call of a run from
+the association alone. The reference lives only there: its raw value reaches
+neither model input, tool arguments, normal output nor the public trace, and
+it is replaced and withdrawn exactly like run identity.
+
+Exact routing: a governed caller may pin the expected logical session on a run
+(`expected_logical_session_id`). At the point that owns dispatch, the
+channel's own active session, the dispatched session, the agent and the
+canonical workspace must all match the caller's expectation; a mismatch fails
+the run before any prompt, provider credential or MCP mount. Without the pin,
+ordinary workspace affinity applies unchanged.
+
 Operator-approved MCP tool bindings under a sandbox: **supported** when the
 sandbox boundary explicitly admits the named binding (`mcp_bindings` in the
 boundary configuration). The run request still selects only a name, the

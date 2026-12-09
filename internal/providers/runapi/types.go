@@ -88,6 +88,10 @@ type runRequest struct {
 	ActivityTimeoutSeconds int                         `json:"activity_timeout_seconds,omitempty"`
 	Context                []runtrace.ContextRef       `json:"context,omitempty"`
 	CallerRef              string                      `json:"caller_ref,omitempty"`
+	// ExpectedLogicalSessionID pins the exact logical session this run must
+	// dispatch into. A mismatch fails the run before any prompt, provider
+	// credential or MCP mount; absent, ordinary workspace affinity applies.
+	ExpectedLogicalSessionID string `json:"expected_logical_session_id,omitempty"`
 	// CredentialRef binds an owner-managed credential reference to exactly
 	// this run and its ACP child process. The value never enters Matrix: only
 	// the delivery name and the sealed file path are held, in memory, for the

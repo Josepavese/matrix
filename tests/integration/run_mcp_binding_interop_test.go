@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -125,4 +127,79 @@ func TestInteropMCPBindingRefusesUnknownBinding(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestInteropCallerRefIsCarriedOnlyInTheProtectedAssociation is issue #43's
+// acceptance: the submitter's validated opaque reference reaches the mounted
+// server through the protected run association on the first call, is replaced
+// exactly like run identity across consecutive runs on one session, and
+// belongs to nothing else Matrix records.
+func TestInteropCallerRefIsCarriedOnlyInTheProtectedAssociation(t *testing.T) {
+	stack := newModelStack(t)
+	defer stack.server.Close()
+	workspace := t.TempDir()
+
+	runIDs := make([]string, 0, 3)
+	run := func(callerRef string) string {
+		payload := map[string]interface{}{
+			"channel_id":     "caller.channel",
+			"agent_id":       "opencode",
+			"workspace_path": workspace,
+			"input":          "__MCP_BINDING_TEST__",
+			"mcp_binding":    "fixture-tools",
+		}
+		if callerRef != "" {
+			payload["caller_ref"] = callerRef
+		}
+		result := httpRun(t, stack.server.URL, payload)
+		output, _ := result["output"].(string)
+		runID, _ := result["run_id"].(string)
+		runIDs = append(runIDs, runID)
+		return output
+	}
+
+	outputA := run("caller-A")
+	outputB := run("caller-B")
+	outputC := run("")
+
+	// Two consecutive runs on one session carry their own reference into the
+	// protected association - proved by digest, never echoed raw - and a run
+	// without one reports it absent.
+	digestA := callerDigest("caller-A")
+	digestB := callerDigest("caller-B")
+	if !strings.Contains(outputA, "caller_ref_digest="+digestA) || !strings.Contains(outputB, "caller_ref_digest="+digestB) {
+		t.Fatalf("each run's association must carry its own caller reference: %q / %q", outputA, outputB)
+	}
+	if strings.Contains(outputA, digestB) || strings.Contains(outputB, digestA) {
+		t.Fatalf("a retained server must never see a previous run's reference: %q / %q", outputA, outputB)
+	}
+	if !strings.Contains(outputC, "caller_ref=absent") {
+		t.Fatalf("an absent reference reports itself absent, got %q", outputC)
+	}
+	// The raw reference belongs to no public surface: neither the outputs nor
+	// the run trace ever carry it, even though the protected association does.
+	for _, output := range []string{outputA, outputB} {
+		if strings.Contains(output, "caller-A") || strings.Contains(output, "caller-B") {
+			t.Fatalf("normal output must not carry the raw reference: %q", output)
+		}
+	}
+	for _, runID := range runIDs {
+		events, err := stack.trace.LoadEvents(runID, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range events {
+			encoded, _ := json.Marshal(event)
+			if strings.Contains(string(encoded), "caller-A") || strings.Contains(string(encoded), "caller-B") {
+				t.Fatalf("the public trace must not carry the raw reference: %s", encoded)
+			}
+		}
+	}
+}
+
+// callerDigest is the fixture's proof shape: the association carries the
+// value, every observable surface only its digest.
+func callerDigest(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:6])
 }

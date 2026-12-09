@@ -50,8 +50,14 @@ type ConversationRequest struct {
 	MCPBinding        string
 	MCPRunContextPath string
 	CallerRef         string
-	Notifier          ThoughtNotifier
-	NonInteractive    bool
+	// ExpectedLogicalSessionID, when set, pins the exact logical session this
+	// turn must dispatch into: the dispatch point compares channel, logical
+	// session, agent and canonical workspace and fails before the prompt, the
+	// provider credential and the MCP mount on any absence or mismatch. When
+	// empty, ordinary workspace affinity applies unchanged.
+	ExpectedLogicalSessionID string
+	Notifier                 ThoughtNotifier
+	NonInteractive           bool
 }
 
 // RunContextAttachmentRequest asks a runtime to inject provider-neutral sidecar

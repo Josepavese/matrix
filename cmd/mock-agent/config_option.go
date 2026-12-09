@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -125,11 +127,22 @@ func runContextState() string {
 		RunID        string `json:"run_id"`
 		AgentID      string `json:"agent_id"`
 		AuthorityKey string `json:"authority_key"`
+		CallerRef    string `json:"caller_ref"`
 	}
 	if err := json.Unmarshal(payload, &context); err != nil || strings.TrimSpace(context.RunID) == "" {
 		return "run_context=denied reason=unreadable_authority path=" + filepath.Base(path)
 	}
-	return "run_context=authorized run_id=" + context.RunID + " authority_key=" + context.AuthorityKey[:16]
+	caller := strings.TrimSpace(context.CallerRef)
+	callerProof := "caller_ref=absent"
+	if caller != "" {
+		// The reference is read from the protected association exactly as a
+		// real correlating server would, and proved by digest: the raw value
+		// never reaches model input, tool arguments, normal output or the
+		// public trace.
+		sum := sha256.Sum256([]byte(caller))
+		callerProof = "caller_ref_digest=" + hex.EncodeToString(sum[:6])
+	}
+	return "run_context=authorized run_id=" + context.RunID + " authority_key=" + context.AuthorityKey[:16] + " " + callerProof
 }
 
 // sessionMounts remembers the MCP mounts the client sent at session setup, so

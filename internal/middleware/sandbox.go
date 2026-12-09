@@ -14,6 +14,13 @@ type SandboxPolicy struct {
 	// selects a name, and the sandbox, permission policy and terminal path
 	// stay in force.
 	MCPBindings []string `json:"mcp_bindings,omitempty"`
+	// RunCredentials is the separately declared capability for worker-owned,
+	// process-bound credential references inside this sandbox. With it, a run
+	// may carry a reference under the same restrictions as outside the
+	// sandbox - approved variable names, immutable owner-managed file paths -
+	// delivered per process and retired with the run. Without it, a sandboxed
+	// worker never receives one.
+	RunCredentials bool `json:"run_credentials,omitempty"`
 }
 
 // AdmitsMCPBinding reports whether this boundary explicitly admits the named

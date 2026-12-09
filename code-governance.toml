@@ -221,7 +221,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # #34). Measured 5954.
 # 2026-12-09: the MCP binding fields carried through turn routing (issue #38).
 # Measured 5956.
-"internal/logic/session" = 5956
+"internal/logic/session" = 5990
 # 2026-07-19: stable ACP v1.19/A2A v1.0.1 protocol-neutral request and
 # capability surfaces; retired credential models were deleted.
 # 2026-09-24: provider-neutral remote session identity carries verification
@@ -255,7 +255,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the subagent projection thought types (issue #37). Measured 1484.
 # 2026-12-09: the MCP binding fields on the request and turn contracts
 # (issue #38). Measured 1490.
-"internal/middleware" = 1507
+"internal/middleware" = 1509
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -469,7 +469,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # gate and digest-only evidence (issue #34). Measured 2942.
 # 2026-12-09: the run authority registry and MCP binding request surface
 # (issue #38). Measured 3041.
-"internal/providers/runapi" = 3052
+"internal/providers/runapi" = 3057
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -489,7 +489,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
 # 2026-12-09: the read-only action facts and load-mount recording (issues #40,
 # #41). Measured 1209.
-"cmd/mock-agent" = 1209
+"cmd/mock-agent" = 1218
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -566,7 +566,11 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: run.credential.bound evidence (digest only). Measured 309.
 # 2026-12-09: the run authority bind/withdraw around the turn (issue #38).
 # Measured 320.
-"internal/providers/runapi/runs.go" = 320
+# 2026-12-09: the exact-routing pin and its dispatch stage (issue #45).
+# Measured 284.
+"internal/logic/session/manager_routing.go" = 284
+# 2026-12-09: the expected logical session carry (issue #45). Measured 321.
+"internal/providers/runapi/runs.go" = 321
 # 2026-12-09: the subagent parent binding (issue #37). Measured 515.
 "pkg/zedacp/client.go" = 515
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2

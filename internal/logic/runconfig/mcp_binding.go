@@ -129,14 +129,22 @@ type RunContext struct {
 	AgentID      string `json:"agent_id"`
 	BoundAt      string `json:"bound_at"`
 	AuthorityKey string `json:"authority_key"`
+	// CallerRef is the submitter's validated opaque correlation reference,
+	// present so the mounted server can correlate the first call without
+	// being told anything else. It lives only in this protected association -
+	// never in model input, tool arguments, normal output or the public trace.
+	CallerRef string `json:"caller_ref,omitempty"`
 }
 
 // NewRunContext builds the context for one run. The authority key is a digest
-// of the run identity and the moment of binding: two runs never share it, so a
-// retained server can tell one run from the next without being told which.
-func NewRunContext(runID, agentID string, now time.Time) RunContext {
-	digest := sha256.Sum256([]byte(runID + "\x00" + agentID + "\x00" + now.UTC().Format(time.RFC3339Nano)))
+// of the run identity, its caller reference and the moment of binding: two
+// runs never share it, so a retained server can tell one run from the next
+// without being told which.
+func NewRunContext(runID, agentID, callerRef string, now time.Time) RunContext {
+	callerRef, _ = NormalizeCallerRef(callerRef)
+	digest := sha256.Sum256([]byte(runID + "\x00" + agentID + "\x00" + callerRef + "\x00" + now.UTC().Format(time.RFC3339Nano)))
 	return RunContext{
+		CallerRef:    callerRef,
 		RunID:        strings.TrimSpace(runID),
 		AgentID:      strings.TrimSpace(agentID),
 		BoundAt:      now.UTC().Format(time.RFC3339),
