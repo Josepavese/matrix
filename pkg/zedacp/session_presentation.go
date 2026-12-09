@@ -13,14 +13,20 @@ type CompactionCapabilities struct{}
 
 type sessionUpdateWire struct {
 	*wireUpdate
-	Title       json.RawMessage `json:"title"`
-	UpdatedAt   json.RawMessage `json:"updatedAt"`
-	Content     json.RawMessage `json:"content"`
-	Meta        json.RawMessage `json:"_meta"`
-	StopReason  json.RawMessage `json:"stopReason"`
-	Description json.RawMessage `json:"description"`
-	Summary     json.RawMessage `json:"summary"`
-	Error       json.RawMessage `json:"error"`
+	// State shadows the embedded plain string: a subagent_update reports a
+	// nested state snapshot where the v2 state_update reports a bare value.
+	State json.RawMessage `json:"state"`
+	// Capabilities shadows the embedded map so the wire spelling is read here
+	// and never defined as a contract tag.
+	Capabilities json.RawMessage `json:"capabilities"`
+	Title        json.RawMessage `json:"title"`
+	UpdatedAt    json.RawMessage `json:"updatedAt"`
+	Content      json.RawMessage `json:"content"`
+	Meta         json.RawMessage `json:"_meta"`
+	StopReason   json.RawMessage `json:"stopReason"`
+	Description  json.RawMessage `json:"description"`
+	Summary      json.RawMessage `json:"summary"`
+	Error        json.RawMessage `json:"error"`
 }
 
 func (u *SessionUpdate) applyUpdateOptions(wire sessionUpdateWire) error {
@@ -34,7 +40,31 @@ func (u *SessionUpdate) applyUpdateOptions(wire sessionUpdateWire) error {
 	}
 	_ = json.Unmarshal(wire.StopReason, &u.StopReason)
 	_ = json.Unmarshal(wire.Description, &u.Description)
+	u.applyWireState(wire.State)
+	if len(wire.Capabilities) > 0 && !isJSONNull(wire.Capabilities) {
+		// Malformed optional values are absent, never actionable defaults.
+		_ = json.Unmarshal(wire.Capabilities, &u.Capabilities)
+	}
 	return u.validatePresentationUpdate(wire)
+}
+
+// applyWireState reads the wire "state" in either shape: the bare value a
+// state_update carries, or the nested snapshot a subagent_update reports. A
+// shape that matches neither leaves the update without a state rather than
+// failing the whole notification.
+func (u *SessionUpdate) applyWireState(raw json.RawMessage) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	var bare string
+	if err := json.Unmarshal(raw, &bare); err == nil {
+		u.State = bare
+		return
+	}
+	var snapshot SubagentState
+	if err := json.Unmarshal(raw, &snapshot); err == nil {
+		u.SubagentState = &snapshot
+	}
 }
 
 func (u *SessionUpdate) validatePresentationUpdate(wire sessionUpdateWire) error {

@@ -126,6 +126,8 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 		writePermissionFlow(scanner, params.SessionID, os.Getenv("MATRIX_MOCK_LAUNCHER"), true)
 	case promptHasText(params.Prompt, "__UNPINNED_PERMISSION_TEST__"):
 		writePermissionFlow(scanner, params.SessionID, "echo", false)
+	case promptHasText(params.Prompt, "__SUBAGENT_TEST__"):
+		writeSubagentScenario(params.SessionID)
 	case promptHasText(params.Prompt, "__CREDENTIAL_TEST__"):
 		writeMessageNotification(params.SessionID, credentialState())
 	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):
@@ -318,19 +320,57 @@ func callClient(scanner *bufio.Scanner, id int, method string, params map[string
 }
 
 func writeMessageNotification(sessionID, text string) {
-	params := map[string]interface{}{
-		"sessionId": sessionID,
-		"update": map[string]interface{}{
-			"sessionUpdate": "agent_message_chunk",
-			"content":       map[string]interface{}{"type": "text", "text": text},
-		},
-	}
-	paramBytes, _ := json.Marshal(params)
-	writeJSON(jsonRPCResponse{
-		JSONRPC: "2.0",
-		Method:  ptr("session/update"),
-		Params:  json.RawMessage(paramBytes),
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "agent_message_chunk",
+		"content":       map[string]interface{}{"type": "text", "text": text},
 	})
+}
+
+// writeSubagentScenario is the issue #37 qualification: the parent announces
+// two children, their updates interleave while the parent waits, one child's
+// work fails and the other ends cleanly - and the parent still speaks its own
+// distinct answer afterwards. A child's idle, failure or final event never
+// settles the parent's prompt.
+func writeSubagentScenario(sessionID string) {
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "subagent_update",
+		"sessionId":     "mock-child-a", "title": "First investigator",
+		"description":  "Investigates the first lead.",
+		"capabilities": map[string]interface{}{"cancel": map[string]interface{}{}},
+		"state":        map[string]interface{}{"state": "running"},
+	})
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "subagent_update",
+		"sessionId":     "mock-child-b", "title": "Second investigator",
+		"state": map[string]interface{}{"state": "running"},
+	})
+	writeSessionUpdate("mock-child-a", map[string]interface{}{
+		"sessionUpdate": "agent_message_chunk",
+		"content":       map[string]interface{}{"type": "text", "text": "child-a working on the first lead."},
+	})
+	writeSessionUpdate("mock-child-b", map[string]interface{}{
+		"sessionUpdate": "session_message", "messageId": "mock-msg-in",
+		"senderSessionId": sessionID, "recipientSessionId": "mock-child-b",
+		"content": []map[string]interface{}{{"type": "text", "text": "investigate the second lead"}},
+	})
+	writeSessionUpdate("mock-child-a", map[string]interface{}{
+		"sessionUpdate": "tool_call", "toolCallId": "mock-child-tool",
+		"title": "child tool", "kind": "other", "status": "completed",
+		"rawInput":  map[string]interface{}{"target": "second lead"},
+		"rawOutput": map[string]interface{}{"found": "nothing"},
+	})
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "subagent_update", "sessionId": "mock-child-b",
+		"state": map[string]interface{}{"state": "idle", "stopReason": "end_turn"},
+	})
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "subagent_update", "sessionId": "mock-child-a",
+		"state": map[string]interface{}{
+			"state": "idle", "stopReason": "error",
+			"error": map[string]interface{}{"code": -32000, "message": "investigation failed"},
+		},
+	})
+	writeMessageNotification(sessionID, "root answer after the children")
 }
 
 func writeJSON(value interface{}) {

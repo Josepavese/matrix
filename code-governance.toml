@@ -248,7 +248,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # one-shot pinned permission approval (issue #33). Measured 1423.
 # 2026-12-08: CredentialEnvPolicy, the owner's pin of delivery names for run
 # credential references (issue #34). Measured 1482.
-"internal/middleware" = 1482
+# 2026-12-09: the subagent projection thought types (issue #37). Measured 1484.
+"internal/middleware" = 1484
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -389,7 +390,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the run credential binding, its one-shot client isolation and
 # the runtime-owned delivery entry (issue #34), grouped in clientLaunch so no
 # function parameter budget is relaxed. Measured 6390.
-"internal/providers/agents" = 6390
+# 2026-12-09: subagent projection, attribution and child/root separation
+# (issue #37). Measured 6452.
+# 2026-12-09: the extracted subagent surface and message handlers. Measured 6468.
+"internal/providers/agents" = 6468
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -468,7 +472,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # the flow issue #34 covers. Measured 905.
 # 2026-12-08: the fixture's session configuration surface with the model
 # option (issue #36). Measured 979.
-"cmd/mock-agent" = 979
+# 2026-12-09: the subagent qualification scenario (issue #37). Measured 1022.
+"cmd/mock-agent" = 1022
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -503,7 +508,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # auth/status_update, the auth.status capability gate) joins both protocol
 # generations the client speaks. Measured 2667; no file, function, parameter
 # or branch budget is relaxed.
-"pkg/zedacp" = 2665
+# 2026-12-09: subagent announcement routing and attribution (issue #37).
+# Measured 2725.
+# 2026-12-09: the wire-decoded subagent capabilities field. Measured 2729.
+"pkg/zedacp" = 2729
 
 [file_overrides]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
@@ -512,7 +520,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: credentialState, the mock's credential reference report. Measured
 # 295.
 # 2026-12-08: the session/set_config_option dispatch case. Measured 297.
-"cmd/mock-agent/main.go" = 297
+# 2026-12-09: the subagent qualification scenario (issue #37). Measured 331.
+"cmd/mock-agent/main.go" = 331
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321
@@ -526,7 +535,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/logic/session/manager_workspace_commands.go" = 320
 "internal/logic/session/manager_workspace_reads.go" = 520
 "internal/logic/workspace/timeline.go" = 310
-"internal/logic/runnotifier/notifier.go" = 370
+# 2026-12-09: the agent.subagent.* event kinds (issue #37). Measured 401.
+"internal/logic/runnotifier/notifier.go" = 401
 "internal/providers/matrixapi/server.go" = 550
 "internal/providers/agents/a2a_adapter.go" = 320
 "internal/providers/agents/acp_adapter.go" = 680
@@ -535,7 +545,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/providers/agents/router_observer.go" = 400
 # 2026-12-08: run.credential.bound evidence (digest only). Measured 309.
 "internal/providers/runapi/runs.go" = 309
-"pkg/zedacp/client.go" = 510
+# 2026-12-09: the subagent parent binding (issue #37). Measured 515.
+"pkg/zedacp/client.go" = 515
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2
 # renamed the identifier field and reading one name loses every method of the other.
 # 2026-09-23: InitializeRequest marshals the parameter names of the generation it

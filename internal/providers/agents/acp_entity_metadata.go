@@ -5,6 +5,8 @@ package agents
 func reservedACPProjectionKey(key string) bool {
 	_, reserved := map[string]struct{}{
 		"source_update_type": {}, "protocol": {}, "protocol_method": {}, "acp": {}, "message_id": {}, "message_phase": {}, "message_classification": {}, "tool_call_id": {}, "remote_session_id": {}, "tool_kind": {}, "acp_tool_kind": {}, "terminal_id": {}, "plan_id": {},
+		"session_id": {}, "parent_session_id": {}, "update_kind": {}, "subagent_session_id": {}, "subagent_title": {}, "subagent_description": {}, "subagent_state": {}, "subagent_stop_reason": {}, "subagent_error": {}, "subagent_capabilities": {}, "subagent_cwd": {}, "subagent_additional_directories": {},
+		"sender_session_id": {}, "recipient_session_id": {}, "sender_message_id": {}, "recipient_message_id": {},
 	}[key]
 	return reserved
 }

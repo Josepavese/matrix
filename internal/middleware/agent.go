@@ -65,6 +65,12 @@ const (
 	ThoughtTypeNotice
 	// ThoughtTypeCompaction reports a retained context compaction entity.
 	ThoughtTypeCompaction
+	// ThoughtTypeSubagent reports a parent's subagent_update: the child a
+	// session owns and the child's reported foreground state.
+	ThoughtTypeSubagent
+	// ThoughtTypeSessionMessage reports a session-directed message between
+	// sessions with its sender and recipient attribution.
+	ThoughtTypeSessionMessage
 	// ThoughtTypeSessionState reports foreground activity independently of output.
 	ThoughtTypeSessionState
 )

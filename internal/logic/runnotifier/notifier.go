@@ -57,6 +57,10 @@ func (n *Notifier) OnThought(update middleware.ThoughtUpdate) {
 		n.appendStructuredProgress("agent.context.compaction", update, "observed")
 	case middleware.ThoughtTypeSessionState:
 		n.appendStructuredProgress("agent.session.state", update, "observed")
+	case middleware.ThoughtTypeSubagent:
+		n.appendSubagentStructured("agent.subagent.update", update, subagentUpdateKeys)
+	case middleware.ThoughtTypeSessionMessage:
+		n.appendSubagentStructured("agent.subagent.message", update, sessionMessageKeys)
 	default:
 		n.appendAgentProgress(update)
 	}
@@ -173,6 +177,44 @@ func (n *Notifier) appendStructuredProgress(kind string, update middleware.Thoug
 		"source_update_type": frontendevents.SourceUpdateType(update.Metadata, ""),
 		"frontend_visible":   progressFrontendVisible(kind),
 	})
+	event.ProtocolMeta = frontendevents.ProtocolMeta(update.Metadata)
+	_, _ = n.store.AppendEvent(event)
+}
+
+// The attribution keys each subagent-surface event carries at the top level:
+// which session's transcript it belongs to, which parent owns it, and the
+// structured facts the peer reported. The provider's full evidence stays in
+// protocol_meta.
+var (
+	subagentUpdateKeys = []string{
+		"session_id", "parent_session_id", "subagent_session_id", "update_kind",
+		"subagent_title", "subagent_description", "subagent_state",
+		"subagent_stop_reason", "subagent_error", "subagent_capabilities",
+		"subagent_cwd", "subagent_additional_directories",
+	}
+	sessionMessageKeys = []string{
+		"session_id", "parent_session_id", "message_id",
+		"sender_session_id", "recipient_session_id",
+		"sender_message_id", "recipient_message_id",
+	}
+)
+
+// appendSubagentStructured records a subagent-surface event. The attribution
+// is copied verbatim from the projection; nothing here derives meaning from
+// it, and an unrecognized state or stop reason is kept as reported.
+func (n *Notifier) appendSubagentStructured(kind string, update middleware.ThoughtUpdate, keys []string) {
+	content := strings.TrimSpace(frontendevents.FirstNonEmpty(update.Content, update.Title))
+	event := n.baseEvent(kind, n.agentID, runtrace.StatusCompleted, content)
+	event.ProtocolMethod = "session/update"
+	event.Metadata = frontendevents.Merge(event.Metadata, map[string]interface{}{
+		"source_update_type": frontendevents.SourceUpdateType(update.Metadata, ""),
+		"frontend_visible":   true,
+	})
+	for _, key := range keys {
+		if value := update.Metadata[key]; value != nil {
+			event.Metadata[key] = value
+		}
+	}
 	event.ProtocolMeta = frontendevents.ProtocolMeta(update.Metadata)
 	_, _ = n.store.AppendEvent(event)
 }

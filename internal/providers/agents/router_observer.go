@@ -15,17 +15,18 @@ import (
 // It also forwards real-time thought/tool updates to an optional ThoughtNotifier
 // so the UI (e.g. Telegram) can show a live "thinking" indicator.
 type simpleObserver struct {
-	mu               sync.Mutex
-	version          int
-	entityMetadata   map[string]map[string]interface{}
-	content          string
-	finalContent     string
-	hasExplicitFinal bool
-	blocks           []middleware.Content
-	finalBlocks      []middleware.Content
-	updates          chan struct{}
-	notifier         middleware.ThoughtNotifier
-	metadata         middleware.ConversationMetadata
+	mu                sync.Mutex
+	version           int
+	entityMetadata    map[string]map[string]interface{}
+	announcedChildren map[string]bool
+	content           string
+	finalContent      string
+	hasExplicitFinal  bool
+	blocks            []middleware.Content
+	finalBlocks       []middleware.Content
+	updates           chan struct{}
+	notifier          middleware.ThoughtNotifier
+	metadata          middleware.ConversationMetadata
 	// messages holds what each messageId contributed. A version 2 message upsert
 	// replaces that message's content where a chunk appends to it, so the flat
 	// accumulators above are rebuilt from these contributions the first time an
@@ -46,10 +47,62 @@ func (o *simpleObserver) OnUpdate(notif acpSessionNotification) {
 	log := slog.With("component", "acp_observer", "session", notif.SessionID, "update_type", notif.Update.SessionUpdate)
 	text := updateContentText(notif.Update)
 	log.Info("session update received", "event", "session_update", "update_type", notif.Update.SessionUpdate, "text_len", len(text))
-	o.observeForegroundState(notif.Update)
+	// A subagent's foreground state never settles the root prompt: only the
+	// root session's own updates drive the turn's terminal semantics.
+	if strings.TrimSpace(notif.ParentSessionID) == "" {
+		o.observeForegroundState(notif.Update)
+	}
 	o.handleStreamUpdate(log, notif)
 	o.mergeUpdateMetadata(notif.Update)
 	o.applySessionInfoPatch(notif.Update)
+}
+
+// handleSubagentSurfaceUpdate projects the subagent surface: a parent's
+// subagent_update and the session-directed messages. It reports whether the
+// update belonged to that surface.
+func (o *simpleObserver) handleSubagentSurfaceUpdate(notif acpSessionNotification, text string) bool {
+	switch notif.Update.SessionUpdate {
+	case "subagent_update":
+		meta := subagentUpdateMetadata(notif)
+		meta["update_kind"] = o.recordSubagentAnnouncement(notif.Update.SessionID)
+		o.forwardThought(middleware.ThoughtTypeSubagent, text, notif.Update.Title, meta)
+		return true
+	case "session_message", "session_message_chunk":
+		o.forwardThought(middleware.ThoughtTypeSessionMessage, text, "", streamUpdateMetadata(notif))
+		return true
+	}
+	return false
+}
+
+// handleMessageUpdate projects message content. A subagent's own answer is the
+// child's transcript content: it is projected with attribution and never
+// assembled into the root session's answer.
+func (o *simpleObserver) handleMessageUpdate(notif acpSessionNotification, text string) {
+	if strings.TrimSpace(notif.ParentSessionID) != "" {
+		o.forwardThought(middleware.ThoughtTypeThinking, text, notif.Update.Title, streamUpdateMetadata(notif))
+		return
+	}
+	if notif.Update.SessionUpdate == "agent_message" {
+		o.applyMessageUpsert(notif, text)
+		return
+	}
+	o.appendMessageChunk(text, notif.Update.Contents, streamUpdateMetadata(notif), notif.Update.MessageID)
+}
+
+// recordSubagentAnnouncement marks the first subagent_update for a child as
+// its announcement and every later one as a patch: the first registers the
+// child, later updates can only change its fields.
+func (o *simpleObserver) recordSubagentAnnouncement(child string) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.announcedChildren == nil {
+		o.announcedChildren = map[string]bool{}
+	}
+	if o.announcedChildren[child] {
+		return "patch"
+	}
+	o.announcedChildren[child] = true
+	return "announce"
 }
 
 // AwaitTerminal waits for the version 2 terminal state update, the budget, or
@@ -95,15 +148,16 @@ func (o *simpleObserver) recordCompletion(outcome, reason string, budget time.Du
 
 func (o *simpleObserver) handleStreamUpdate(log *slog.Logger, notif acpSessionNotification) {
 	text := updateContentText(notif.Update)
+	if o.handleSubagentSurfaceUpdate(notif, text) {
+		return
+	}
 	switch notif.Update.SessionUpdate {
 	case "state_update":
 		meta := streamUpdateMetadata(notif)
 		meta["state"], meta["stop_reason"] = notif.Update.State, notif.Update.StopReason
 		o.forwardThought(middleware.ThoughtTypeSessionState, notif.Update.State, "Agent status", meta)
-	case "agent_message_chunk":
-		o.appendMessageChunk(text, notif.Update.Contents, streamUpdateMetadata(notif), notif.Update.MessageID)
-	case "agent_message":
-		o.applyMessageUpsert(notif, text)
+	case "agent_message_chunk", "agent_message":
+		o.handleMessageUpdate(notif, text)
 	case "agent_thought_chunk":
 		o.forwardThought(middleware.ThoughtTypeThinking, text, "", streamUpdateMetadata(notif))
 	case "agent_thought":

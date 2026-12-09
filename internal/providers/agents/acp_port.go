@@ -22,6 +22,8 @@ type (
 	acpSessionConfigOptionsCapabilities = zedacp.SessionConfigOptionsCapabilities
 	acpBooleanConfigOptionCapabilities  = zedacp.BooleanConfigOptionCapabilities
 	acpAuthMethod                       = zedacp.AuthMethod
+	acpSubagentClientCapability         = zedacp.SubagentClientCapability
+	acpSubagentState                    = zedacp.SubagentState
 	acpLogoutRequest                    = zedacp.LogoutRequest
 	acpLogoutResponse                   = zedacp.LogoutResponse
 	acpFsCapability                     = zedacp.FsCapability

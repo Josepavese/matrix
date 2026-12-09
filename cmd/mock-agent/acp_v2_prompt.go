@@ -74,6 +74,17 @@ func (p *acpV2Peer) prompt(req jsonRPCRequest) (jsonRPCResponse, bool) {
 		resp.Error = p.authenticationRequiredError()
 		return resp, true
 	}
+	if promptHasText(params.Prompt, "__SUBAGENT_TEST__") {
+		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(p.promptMode == promptModeLegacy)})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
+		writeSubagentScenario(params.SessionID)
+		// The root's own terminal state, which is what ends the turn: the
+		// children's idle and error states never do.
+		writeSessionUpdate(params.SessionID, map[string]interface{}{
+			"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
+		})
+		return jsonRPCResponse{}, false
+	}
 	if p.promptMode == promptModeSilent || p.promptMode == promptModeLegacy {
 		if p.promptMode == promptModeLegacy {
 			writeMessageNotification(params.SessionID, promptAcceptedText)

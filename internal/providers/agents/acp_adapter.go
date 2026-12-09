@@ -113,6 +113,11 @@ func acpClientCapabilitiesForDeps(deps middleware.ConversationFactoryDeps) *acpC
 		},
 		Elicitation: elicitationAdvertisement(deps.ElicitationFrontend),
 		Auth:        terminalAuthAdvertisement(deps),
+		// The version 1 subagent surface: announced children, their state and
+		// session-directed messages arrive attributed to the run that owns
+		// them. Version 2 makes the surface mandatory and defines no
+		// capability, so the advertisement is generation-shaped below.
+		Subagents: &acpSubagentClientCapability{},
 	}
 }
 

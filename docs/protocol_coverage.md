@@ -388,6 +388,30 @@ earlier generation-based routing sent `session/set_model` on version 2, which
 no schema defines and peers answer with `Method not found`; that surface is
 removed.)
 
+Agent-owned subagents: **supported on both generations, within the RFD
+contract**. An agent that delegates work to subagents exposes them as child
+sessions with `subagent_update` on the parent (the outer `sessionId` is the
+parent, `update.sessionId` the child), streams the children's ordinary updates
+under the children's own `sessionId`, and attributes session-directed messages
+(`session_message`/`session_message_chunk`) with sender and recipient. Matrix
+advertises the version 1 `subagents` client capability so a version 1 agent may
+use the surface; version 2 makes understanding it mandatory and defines no
+capability, so none is sent there. Negotiated support is visible in the run
+feed: every `agent.subagent.update` event carries the generation's surface.
+Projection rules, all fail-closed to the root:
+- the first `subagent_update` for a child is its announcement, later ones are
+  patches and can never move the child to another parent;
+- every event carries `session_id` (whose transcript it is) and
+  `parent_session_id` (the parent that owns it), so root and child activity
+  stay distinguishable;
+- a child's activity is never assembled into the root session's answer, and a
+  child's idle, failure or final state never settles the root prompt - only the
+  root session's own terminal signals do;
+- reported child states and stop reasons are kept verbatim, including values
+  the schema does not define; an unrecognized value never reads as an ending;
+- observation grants no permission and no dispatch into a child, and traffic
+  that no announcement can attribute to a parent is never guessed into one.
+
 OpenCode message phases: **not supplied by the provider**. Qualified on
 OpenCode v2.4.4 (2026-12-08, Linux) with a real tool-using ACP turn - one
 read-only file listing between two short answers - captured twice: at the raw

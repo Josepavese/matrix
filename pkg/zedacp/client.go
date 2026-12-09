@@ -22,6 +22,7 @@ type Client struct {
 	pending         map[int64]chan *jsonRPCResponse
 	observers       map[string]map[uint64]SessionObserver
 	globalObservers map[uint64]SessionObserver
+	subagentParents map[string]string
 	nextObsID       uint64
 
 	// protocolVersion is the version the agent agreed to in initialize. It is
@@ -129,11 +130,31 @@ func (c *Client) handleNotification(notif *jsonRPCResponse) {
 	case "session/update", "session_info_update":
 		var update SessionNotification
 		if err := json.Unmarshal(notif.Params, &update); err == nil && update.SessionID != "" {
+			c.registerSubagentRelation(&update)
 			// Hand off and return: observers may do network I/O, and the read
 			// loop must stay free to correlate JSON-RPC responses.
 			c.enqueueSessionUpdate(update, len(notif.Params))
 		}
 	}
+}
+
+// registerSubagentRelation records which session owns an announced child and
+// annotates the notification with the outer session's immediate parent. The
+// first subagent_update binds a child to its parent; later announcements patch
+// the child and can never move it to another parent.
+func (c *Client) registerSubagentRelation(notification *SessionNotification) {
+	update := notification.Update
+	c.notifyMu.Lock()
+	defer c.notifyMu.Unlock()
+	if update.SessionUpdate == "subagent_update" && update.SessionID != "" && update.SessionID != notification.SessionID {
+		if c.subagentParents == nil {
+			c.subagentParents = map[string]string{}
+		}
+		if _, known := c.subagentParents[update.SessionID]; !known {
+			c.subagentParents[update.SessionID] = notification.SessionID
+		}
+	}
+	notification.ParentSessionID = c.subagentParents[notification.SessionID]
 }
 
 func (c *Client) doCall(ctx context.Context, method string, params interface{}) (*jsonRPCResponse, error) {

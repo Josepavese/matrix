@@ -24,15 +24,48 @@ var ErrNotificationOverflow = errors.New("acp notification delivery overflow")
 const notificationDrainPoll = time.Millisecond
 
 // enqueueSessionUpdate hands an update to the session's worker without waiting.
+// sessionDeliveryTargets resolves who receives one update: the session's own
+// observers and the connection-wide watchers, and, for a subagent's traffic,
+// the root session that owns the run. The filter keeps only observers that
+// were already registered when the update was enqueued.
+func (c *Client) sessionDeliveryTargets(sessionID string, filter map[uint64]SessionObserver) map[uint64]SessionObserver {
+	targets := c.sessionObserverSnapshot(sessionID, filter)
+	if root := c.rootAncestorOf(sessionID); root != sessionID {
+		for id, observer := range c.sessionObserverSnapshot(root, filter) {
+			targets[id] = observer
+		}
+	}
+	return targets
+}
+
 func (c *Client) enqueueSessionUpdate(update SessionNotification, size int) {
-	targets := c.sessionObserverSnapshot(update.SessionID, nil)
+	targets := c.sessionDeliveryTargets(update.SessionID, nil)
+	deliverySession := c.rootAncestorOf(update.SessionID)
 	if len(targets) == 0 {
 		return
 	}
-	queue := c.sessionNotificationQueue(update.SessionID)
+	// The root's queue keeps the whole conversation tree in one stream in
+	// wire order.
+	queue := c.sessionNotificationQueue(deliverySession)
 	if !queue.enqueue(observedNotification{update: update, observers: targets, bytes: size}) {
 		c.fail(ErrNotificationOverflow)
 	}
+}
+
+// rootAncestorOf walks the announced parent chain up to the session that
+// started it. Announcements forbid cycles; the depth cap is the belt to that
+// suspenders, and an unannounced session resolves to itself.
+func (c *Client) rootAncestorOf(sessionID string) string {
+	c.notifyMu.Lock()
+	defer c.notifyMu.Unlock()
+	for depth := 0; depth < 16; depth++ {
+		parent, ok := c.subagentParents[sessionID]
+		if !ok || parent == "" || parent == sessionID {
+			return sessionID
+		}
+		sessionID = parent
+	}
+	return sessionID
 }
 
 func (c *Client) sessionNotificationQueue(sessionID string) *sessionNotifications {
@@ -78,7 +111,7 @@ func (c *Client) dispatchSessionUpdates(ctx context.Context, _ string, queue *se
 // steal the update from the other observers.
 func (c *Client) deliverSessionUpdate(notification observedNotification) {
 	update := notification.update
-	for _, observer := range c.sessionObserverSnapshot(update.SessionID, notification.observers) {
+	for _, observer := range c.sessionDeliveryTargets(update.SessionID, notification.observers) {
 		c.notifyObserverSafely(observer, update)
 	}
 }

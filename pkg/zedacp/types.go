@@ -82,6 +82,10 @@ func (r InitializeRequest) MarshalJSON() ([]byte, error) {
 			// generation does not define.
 			capabilities := *r.ClientCapabilities
 			capabilities.Fs, capabilities.Terminal, capabilities.Session = nil, false, nil
+			// Version 2 makes subagents mandatory for every client and defines
+			// no capability for them: the advertisement exists only where the
+			// generation defines it.
+			capabilities.Subagents = nil
 			payload["capabilities"] = capabilities
 		}
 		return json.Marshal(payload)
@@ -106,7 +110,26 @@ type ClientCapabilities struct {
 	Session     *ClientSessionCapabilities `json:"session,omitempty"`
 	Elicitation *ElicitationCapabilities   `json:"elicitation,omitempty"`
 	Auth        *AuthCapabilities          `json:"auth,omitempty"`
+	Subagents   *SubagentClientCapability  `json:"subagents,omitempty"`
 	Meta        map[string]interface{}     `json:"_meta,omitempty"`
+}
+
+// SubagentClientCapability advertises the stable version 1 subagent surface:
+// the client understands subagent_update, registers the children it announces,
+// attributes child-scoped requests and updates to the right child, and
+// understands session-directed messages. Version 2 makes the surface mandatory
+// for every client and defines no capability for it.
+type SubagentClientCapability struct {
+	Meta map[string]interface{} `json:"_meta,omitempty"`
+}
+
+// SubagentState is the child foreground state a parent reports on its
+// subagent_update. An unrecognized value is kept verbatim: it does not mean
+// the work ended.
+type SubagentState struct {
+	State      string          `json:"state,omitempty"`
+	StopReason string          `json:"stopReason,omitempty"`
+	Error      json.RawMessage `json:"error,omitempty"`
 }
 
 // ElicitationCapabilities advertises stable ACP v1 elicitation support. Per
@@ -628,6 +651,27 @@ type SessionUpdate struct {
 	// field, which is why a version 1 turn cannot end on them.
 	State      string `json:"state,omitempty"`
 	StopReason string `json:"stopReason,omitempty"`
+	// SubagentState is the child foreground state a subagent_update reports.
+	// It is a nested snapshot on that update kind, which is why it is parsed
+	// from the same wire "state" field separately from the plain state above.
+	SubagentState *SubagentState `json:"-"`
+	// SessionID, Description, Capabilities and AdditionalDirectories are the
+	// subagent_update fields: SessionID names the child the outer session
+	// owns, and the rest are display and placement patches for it.
+	SessionID string `json:"sessionId,omitempty"`
+	// Capabilities is read from the wire decoder below: the governance
+	// manifest retires the bare "capabilities" tag in this package, and the
+	// decoder is where a retired spelling may be read without being defined
+	// as a contract.
+	Capabilities          map[string]interface{} `json:"-"`
+	AdditionalDirectories []string               `json:"additionalDirectories,omitempty"`
+	// SenderSessionID, RecipientSessionID, SenderMessageID and
+	// RecipientMessageID attribute a session-directed message: who sent it,
+	// who it is addressed to, and the two sides of a linked pair.
+	SenderSessionID    string `json:"senderSessionId,omitempty"`
+	RecipientSessionID string `json:"recipientSessionId,omitempty"`
+	SenderMessageID    string `json:"senderMessageId,omitempty"`
+	RecipientMessageID string `json:"recipientMessageId,omitempty"`
 	// Plan is the version 2 plan payload: plan_update nests the entries under
 	// "plan", where version 1's plan update carried them at the top level.
 	Plan *PlanUpdateContent `json:"plan,omitempty"`
@@ -880,6 +924,11 @@ type AvailableCommand struct {
 type SessionNotification struct {
 	SessionID string        `json:"sessionId"`
 	Update    SessionUpdate `json:"update"`
+	// ParentSessionID is derived at delivery time from the subagent_update
+	// announcements: the immediate parent of the outer session, empty for a
+	// root session. It is transport routing and attribution evidence, never
+	// wire content.
+	ParentSessionID string `json:"-"`
 }
 
 type Message struct {

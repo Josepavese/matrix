@@ -139,6 +139,54 @@ func middlewareContents(contents []acpContent) []middleware.Content {
 	return converted
 }
 
+// subagentUpdateMetadata projects a parent's subagent_update: the child it
+// owns and everything the parent reported about it. The update kind separates
+// the announcement from later patches, and the state snapshot is reported
+// verbatim - an unrecognized state is kept, never read as an ending.
+func subagentUpdateMetadata(notif acpSessionNotification) map[string]interface{} {
+	meta := streamUpdateMetadata(notif)
+	update := notif.Update
+	meta["subagent_session_id"] = update.SessionID
+	// On this update kind the outer session is the parent that owns the
+	// announced child: name the relationship explicitly, even for the root.
+	meta["parent_session_id"] = notif.SessionID
+	if title := strings.TrimSpace(update.Title); title != "" {
+		meta["subagent_title"] = title
+	}
+	if description := strings.TrimSpace(update.Description); description != "" {
+		meta["subagent_description"] = description
+	}
+	if len(update.Capabilities) > 0 {
+		meta["subagent_capabilities"] = update.Capabilities
+	}
+	if update.Cwd != nil && strings.TrimSpace(*update.Cwd) != "" {
+		meta["subagent_cwd"] = *update.Cwd
+	}
+	if len(update.AdditionalDirectories) > 0 {
+		meta["subagent_additional_directories"] = update.AdditionalDirectories
+	}
+	projectSubagentState(meta, update.SubagentState)
+	return meta
+}
+
+// projectSubagentState copies the reported snapshot verbatim: an unrecognized
+// state or stop reason is kept, never read as an ending, and a failure is kept
+// as its error payload.
+func projectSubagentState(meta map[string]interface{}, state *acpSubagentState) {
+	if state == nil {
+		return
+	}
+	if value := strings.TrimSpace(state.State); value != "" {
+		meta["subagent_state"] = value
+	}
+	if reason := strings.TrimSpace(state.StopReason); reason != "" {
+		meta["subagent_stop_reason"] = reason
+	}
+	if len(state.Error) > 0 && string(state.Error) != "null" {
+		meta["subagent_error"] = string(state.Error)
+	}
+}
+
 func messagePhase(metadata map[string]interface{}) string {
 	phase, _ := metadata["message_phase"].(string)
 	return strings.TrimSpace(phase)
@@ -187,6 +235,27 @@ func streamUpdateMetadata(notif acpSessionNotification) map[string]interface{} {
 	}
 	if strings.TrimSpace(notif.Update.MessageID) != "" {
 		meta["message_id"] = notif.Update.MessageID
+	}
+	// Attribution: which session's transcript this update belongs to, and the
+	// parent that owns it when it is a subagent's. Root and child events stay
+	// distinguishable by construction.
+	if session := strings.TrimSpace(notif.SessionID); session != "" {
+		meta["session_id"] = session
+	}
+	if parent := strings.TrimSpace(notif.ParentSessionID); parent != "" {
+		meta["parent_session_id"] = parent
+	}
+	if update := strings.TrimSpace(notif.Update.SenderSessionID); update != "" {
+		meta["sender_session_id"] = update
+	}
+	if recipient := strings.TrimSpace(notif.Update.RecipientSessionID); recipient != "" {
+		meta["recipient_session_id"] = recipient
+	}
+	if sender := strings.TrimSpace(notif.Update.SenderMessageID); sender != "" {
+		meta["sender_message_id"] = sender
+	}
+	if recipient := strings.TrimSpace(notif.Update.RecipientMessageID); recipient != "" {
+		meta["recipient_message_id"] = recipient
 	}
 	if phase != "" {
 		meta["message_phase"] = phase
