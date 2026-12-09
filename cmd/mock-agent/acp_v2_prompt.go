@@ -110,7 +110,6 @@ func (p *acpV2Peer) fixtureTurn(params struct {
 	legacy := false
 	switch {
 	case promptHasText(params.Prompt, "__BOUNDED_FEED_TEST__"):
-		report = ""
 		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(p.promptMode == promptModeLegacy)})
 		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
 		writeSessionUpdate(params.SessionID, map[string]interface{}{
