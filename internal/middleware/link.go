@@ -43,9 +43,15 @@ type ConversationRequest struct {
 	// from, and the sealed file it points at. Empty means no reference.
 	CredentialEnv  string
 	CredentialPath string
-	CallerRef      string
-	Notifier       ThoughtNotifier
-	NonInteractive bool
+	// MCPBinding names the operator-pinned MCP tool server to mount, and
+	// MCPRunContextPath is where the runtime keeps the authoritative run
+	// association its server reads. The request selects a name; the
+	// definition lives only in the operator's configuration.
+	MCPBinding        string
+	MCPRunContextPath string
+	CallerRef         string
+	Notifier          ThoughtNotifier
+	NonInteractive    bool
 }
 
 // RunContextAttachmentRequest asks a runtime to inject provider-neutral sidecar

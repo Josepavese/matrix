@@ -108,6 +108,11 @@ var runCmd = &cobra.Command{
 			credentialEnv = middleware.CredentialEnvPolicy{}
 		}
 		agentRouter.SetCredentialEnv(credentialEnv)
+		// Operator-pinned MCP tool server definitions. The configuration is
+		// the approval: a run may select a name from here and nothing else,
+		// and an invalid definition mounts nothing instead of mounting
+		// something half-understood.
+		agentRouter.SetMCPBindings(loadMCPBindings(d.App.Config, log))
 		homeDir, err := d.App.FS.UserHomeDir()
 		if err != nil {
 			log.Error("failed to determine user home directory", "error", err)

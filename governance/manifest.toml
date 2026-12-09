@@ -310,6 +310,7 @@ reviewed_pairs = [
   "agentID=const:agentidentity.CodexRegistryID", # agentmgr: same refusal while resolving the registry entry
   "ID=const:acpModelConfigOptionID", # ACP protocol: the session config option id "model", a closed vocabulary
   "Name=const:runconfig.CallerRefEnv", # process vocabulary: the runtime-owned environment entry name, the same closed kind as a protocol id; it denominates no agent
+  "[name]=const:runconfig.MCPBindingEnvName", # same vocabulary: the map-key spelling of the same comparison above
 ]
 exclude_suffixes = ["_test.go", ".md"]
 exclude_dirs = ["testdata"]

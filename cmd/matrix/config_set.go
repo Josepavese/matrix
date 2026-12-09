@@ -28,6 +28,13 @@ var configSetCmd = &cobra.Command{
 				exitf("Error: %v", err)
 			}
 		}
+		// Operator-pinned MCP bindings are the approval a run selects by
+		// name: the field must be one the contract defines and the value must
+		// parse, or the setting is refused here instead of mounting nothing
+		// at run time with no explanation.
+		if err := validateMCPBindingSetting(args[0], args[1]); err != nil {
+			exitf("Error: %v", err)
+		}
 
 		mgr, cleanup, err := openConfigManager()
 		if err != nil {

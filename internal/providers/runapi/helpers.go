@@ -1,13 +1,20 @@
 package runapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
 )
 
@@ -82,6 +89,67 @@ func (s *Server) resolveProtocol(agentID string) string {
 		return "matrix"
 	}
 	return string(endpoint.Kind)
+}
+
+// runAuthorityBinding is one mounted binding's live authority: the runtime
+// path its server reads and the run currently allowed to invoke it.
+type runAuthorityBinding struct {
+	path  string
+	runID string
+}
+
+// bindRunAuthority rebinds one mounted binding to a run and returns the
+// binding to withdraw at the end of that run. A binding already serving
+// another live run fails explicitly instead of silently re-attributing that
+// run's calls to this one.
+func (s *Server) bindRunAuthority(req runRequest, agentID, runID string) (runAuthorityBinding, error) {
+	if strings.TrimSpace(s.runAuthorityDir) == "" {
+		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q cannot be bound: no runtime run-association directory is configured", strings.TrimSpace(req.MCPBinding))
+	}
+	name := strings.TrimSpace(req.MCPBinding)
+	path := runAuthorityContextPath(s.runAuthorityDir, agentID, req.WorkspacePath, name)
+	s.runAuthorityMu.Lock()
+	defer s.runAuthorityMu.Unlock()
+	if owner, held := s.runAuthorityOwners[path]; held && owner != runID {
+		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q is bound to run %s and cannot serve another run at the same time", name, owner)
+	}
+	// The directory is runtime-owned: create it with owner-only permissions
+	// and never inherit a looser one.
+	if err := os.MkdirAll(s.runAuthorityDir, 0o700); err != nil {
+		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q run association: %w", name, err)
+	}
+	context := runconfig.NewRunContext(runID, agentID, time.Now())
+	if err := runconfig.WriteRunContext(path, context); err != nil {
+		return runAuthorityBinding{}, fmt.Errorf("MCP binding %q run association: %w", name, err)
+	}
+	s.runAuthorityOwners[path] = runID
+	return runAuthorityBinding{path: path, runID: runID}, nil
+}
+
+// withdrawRunAuthority removes the authority at the end of the run. The end
+// state is absence: a server retained across runs finds no authority between
+// them, and a call after cancel is denied by construction.
+func (s *Server) withdrawRunAuthority(binding runAuthorityBinding) {
+	if binding.path == "" {
+		return
+	}
+	s.runAuthorityMu.Lock()
+	defer s.runAuthorityMu.Unlock()
+	if s.runAuthorityOwners[binding.path] != binding.runID {
+		return
+	}
+	delete(s.runAuthorityOwners, binding.path)
+	if err := runconfig.RemoveRunContext(binding.path); err != nil {
+		slog.Warn("failed to withdraw run authority", "event", "run_authority_withdraw_failed", "path", binding.path, "error", err)
+	}
+}
+
+// runAuthorityContextPath is the stable context file one mounted binding
+// reads. It is derived from the agent, the workspace and the binding name:
+// one mount, one file, one authority at a time.
+func runAuthorityContextPath(dir, agentID, workspace, binding string) string {
+	digest := sha256.Sum256([]byte(agentID + "\x00" + filepath.Clean(workspace) + "\x00" + binding))
+	return filepath.Join(dir, "mcp-"+binding+"-"+hex.EncodeToString(digest[:8])+".json")
 }
 
 // credentialCapableEndpoint reports whether the agent is launched the only way

@@ -74,6 +74,15 @@ func (p *acpV2Peer) prompt(req jsonRPCRequest) (jsonRPCResponse, bool) {
 		resp.Error = p.authenticationRequiredError()
 		return resp, true
 	}
+	if promptHasText(params.Prompt, "__MCP_BINDING_TEST__") {
+		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(false)})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
+		writeAgentChunk(params.SessionID, agentMessageID, runAuthorityState())
+		writeSessionUpdate(params.SessionID, map[string]interface{}{
+			"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
+		})
+		return jsonRPCResponse{}, false
+	}
 	if promptHasText(params.Prompt, "__SUBAGENT_TEST__") {
 		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(p.promptMode == promptModeLegacy)})
 		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})

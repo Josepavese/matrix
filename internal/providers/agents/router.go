@@ -78,6 +78,9 @@ type Router struct {
 	// terminalLaunchers is the owner-pinned allowlist for governed terminal
 	// launchers when trust mode is disabled.
 	terminalLaunchers middleware.TerminalLauncherPolicy
+	// mcpBindings are the operator-pinned MCP tool server definitions a run
+	// may select by name; nothing outside this map ever mounts.
+	mcpBindings map[string]runconfig.MCPBinding
 	// credentialEnvPolicy is the owner's pin of delivery names that may carry
 	// a run-bound credential reference into an ACP child. Empty denies all.
 	credentialEnvPolicy middleware.CredentialEnvPolicy
@@ -124,6 +127,47 @@ func (r *Router) SetTerminalLaunchers(policy middleware.TerminalLauncherPolicy) 
 // empty: no name is ever delivered.
 func (r *Router) SetCredentialEnv(policy middleware.CredentialEnvPolicy) {
 	r.credentialEnvPolicy = policy
+}
+
+// SetMCPBindings installs the operator-pinned MCP tool server definitions a
+// run may select by name. The definitions are the approval: a request can name
+// only what the operator configured, and nothing else ever mounts.
+func (r *Router) SetMCPBindings(bindings map[string]runconfig.MCPBinding) {
+	r.mcpBindings = bindings
+}
+
+// MCPBindingNamed reports the operator-pinned definition of one binding, so a
+// request can be refused before a run starts when the name is not approved.
+func (r *Router) MCPBindingNamed(name string) (runconfig.MCPBinding, bool) {
+	binding, ok := r.mcpBindings[name]
+	return binding, ok
+}
+
+// mcpBindingMount resolves one approved binding into the turn's mount, with
+// the runtime-owned run association appended. An unknown binding mounts
+// nothing and fails the turn explicitly; the caller association is delivered
+// outside model input and tool arguments, under the runtime's own name.
+func (r *Router) mcpBindingMount(name, runContextPath string) (middleware.McpServerConfig, error) {
+	binding, ok := r.mcpBindings[name]
+	if !ok {
+		return middleware.McpServerConfig{}, fmt.Errorf("unknown MCP binding %q: no operator-pinned binding of that name is configured", name)
+	}
+	if strings.TrimSpace(runContextPath) == "" {
+		return middleware.McpServerConfig{}, fmt.Errorf("MCP binding %q requires the runtime run association path", name)
+	}
+	env := make([]middleware.EnvVar, 0, len(binding.Env)+1)
+	for _, entry := range binding.Env {
+		env = append(env, middleware.EnvVar{Name: entry[0], Value: entry[1]})
+	}
+	env = append(env, middleware.EnvVar{Name: runconfig.MCPBindingEnvName, Value: runContextPath})
+	return middleware.McpServerConfig{
+		Name:    binding.Name,
+		Type:    binding.Type,
+		Command: binding.Command,
+		Args:    binding.Args,
+		Env:     env,
+		URL:     binding.URL,
+	}, nil
 }
 
 // SetTrustMode sets the function that determines whether agent permission
@@ -317,6 +361,7 @@ func (r *Router) Route(ctx context.Context, req middleware.RouteRequest) (string
 	launch := clientLaunch{
 		cwd:        r.effectiveCwd(req.WorkspacePath),
 		credential: runCredential{env: req.CredentialEnv, path: req.CredentialPath},
+		mcpBinding: req.MCPBinding,
 		launchArgs: req.AgentLaunchArgs,
 	}
 	key := credentialClientCacheKey(req.AgentID, launch)
@@ -502,6 +547,14 @@ func pickPreferredID(available []string) string {
 //  3. Dispatch prompt with streaming observer
 //  4. Collect final response and return
 func (r *Router) executePrompt(ctx context.Context, client middleware.ConversationClient, req middleware.RouteRequest) (string, string, []middleware.ToolCall, middleware.ConversationMetadata, error) {
+	mcpServers := req.McpServers
+	if binding := strings.TrimSpace(req.MCPBinding); binding != "" {
+		mount, err := r.mcpBindingMount(binding, req.MCPRunContextPath)
+		if err != nil {
+			return "", "", nil, middleware.ConversationMetadata{}, err
+		}
+		mcpServers = append(append([]middleware.McpServerConfig(nil), req.McpServers...), mount)
+	}
 	turn := middleware.ConversationTurn{
 		AgentID:                  req.AgentID,
 		ModelID:                  req.ModelID,
@@ -516,7 +569,9 @@ func (r *Router) executePrompt(ctx context.Context, client middleware.Conversati
 		ReferencedRemoteSessions: req.ReferencedRemoteSessions,
 		SidecarCapsules:          req.SidecarCapsules,
 		Tools:                    req.Tools,
-		McpServers:               req.McpServers,
+		McpServers:               mcpServers,
+		MCPBinding:               req.MCPBinding,
+		MCPRunContextPath:        req.MCPRunContextPath,
 		AdditionalDirectories:    req.AdditionalDirectories,
 		CallerRef:                req.CallerRef,
 		ThoughtNotifier:          req.ThoughtNotifier,

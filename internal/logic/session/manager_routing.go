@@ -106,6 +106,8 @@ func buildRouteRequest(req middleware.ConversationRequest, meta SessionMeta, ses
 		AgentLaunchArgs:          req.AgentLaunchArgs,
 		CallerRef:                req.CallerRef,
 		CredentialEnv:            req.CredentialEnv,
+		MCPBinding:               req.MCPBinding,
+		MCPRunContextPath:        req.MCPRunContextPath,
 		CredentialPath:           req.CredentialPath,
 		ThoughtNotifier:          req.Notifier,
 	}

@@ -41,6 +41,10 @@ func (r *Router) clientKeysForBaseLocked(agentID, cwd string) []string {
 // cut off before any key is split back into arguments.
 const credentialKeyMarker = "\x01"
 
+// mcpBindingKeyMarker separates the operator-pinned binding segment from the
+// launch identity, the same shape as the credential segment.
+const mcpBindingKeyMarker = "\x02mcp="
+
 // runCredential is the in-memory binding of one run's credential reference to
 // the client launch. It is never persisted and never logged whole: the trace
 // records only its digest.
@@ -56,6 +60,7 @@ func (c runCredential) set() bool { return c.env != "" && c.path != "" }
 type clientLaunch struct {
 	cwd        string
 	credential runCredential
+	mcpBinding string
 	launchArgs []string
 }
 
@@ -67,6 +72,11 @@ func credentialClientCacheKey(agentID string, launch clientLaunch) string {
 	if launch.credential.set() {
 		digest := runconfig.RunCredentialDigest(launch.credential.env, launch.credential.path)
 		key += credentialKeyMarker + digest[:16]
+	}
+	if binding := strings.TrimSpace(launch.mcpBinding); binding != "" {
+		// A binding's mount is fixed when the session is created: a different
+		// binding is a different client and its own conversation tree.
+		key += mcpBindingKeyMarker + binding
 	}
 	return key
 }
@@ -99,6 +109,7 @@ func splitClientCacheKeyParts(key string) (string, string, []string) {
 	// The credential segment binds a client to one run's reference; it is not
 	// a launch argument and never comes back out of the key as one.
 	key, _, _ = strings.Cut(key, credentialKeyMarker)
+	key, _, _ = strings.Cut(key, mcpBindingKeyMarker)
 	parts := strings.Split(key, "\x00")
 	if len(parts) < 2 {
 		return key, "", nil

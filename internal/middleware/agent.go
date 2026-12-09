@@ -41,8 +41,15 @@ type RouteRequest struct {
 	AgentLaunchArgs          []string
 	// CredentialEnv and CredentialPath carry the run-bound credential
 	// reference to the client launch; see the ConversationRequest fields.
-	CredentialEnv     string
-	CredentialPath    string
+	CredentialEnv  string
+	CredentialPath string
+	// MCPBinding names the operator-pinned MCP tool server this turn mounts,
+	// and MCPRunContextPath is where the runtime keeps the authoritative run
+	// association the mounted server reads at every tool call. The request
+	// carries no command, URL or environment: those live only in the
+	// operator's configuration.
+	MCPBinding        string
+	MCPRunContextPath string
 	CallerRef         string
 	ThoughtNotifier   ThoughtNotifier // optional: receives real-time thought/tool updates during prompt
 	StrictSession     bool            // do not recover by creating a replacement remote session

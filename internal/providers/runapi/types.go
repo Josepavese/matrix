@@ -4,10 +4,12 @@ import (
 	"context"
 	"github.com/Josepavese/matrix/internal/logic/deliverycontract"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/Josepavese/matrix/internal/logic/elicitation"
+	"github.com/Josepavese/matrix/internal/logic/matrixhome"
 	"github.com/Josepavese/matrix/internal/logic/memstore"
 	"github.com/Josepavese/matrix/internal/logic/rundelivery"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
@@ -46,7 +48,14 @@ type Server struct {
 	agentAuth        *agentAuthHandler
 	runCancels       map[string]context.CancelFunc
 	runMu            sync.Mutex
-	idempotencyMu    sync.Mutex
+	// runAuthorityDir holds the runtime-owned run-context files mounted MCP
+	// servers read at every tool call, and runAuthorityOwners names the run
+	// currently authorized for each of them. One authority at a time per
+	// mounted binding keeps every invocation attributable to one run.
+	runAuthorityDir    string
+	runAuthorityMu     sync.Mutex
+	runAuthorityOwners map[string]string
+	idempotencyMu      sync.Mutex
 	// lastAckSweep marks the last pass that removed expired notification
 	// acknowledgements. It is read and written under idempotencyMu, which the
 	// acknowledgement path already holds.
@@ -83,7 +92,12 @@ type runRequest struct {
 	// this run and its ACP child process. The value never enters Matrix: only
 	// the delivery name and the sealed file path are held, in memory, for the
 	// life of the run.
-	CredentialRef         *runCredentialRef           `json:"credential_ref,omitempty"`
+	CredentialRef *runCredentialRef `json:"credential_ref,omitempty"`
+	// MCPBinding names one operator-pinned MCP tool server to mount through
+	// ACP for this run. The request is a selection: no command, URL or
+	// environment crosses it, because those exist only in the operator's
+	// configuration.
+	MCPBinding            string                      `json:"mcp_binding,omitempty"`
 	SidecarCapsules       []middleware.SidecarCapsule `json:"sidecar_capsules,omitempty"`
 	AdditionalDirectories []string                    `json:"additional_directories,omitempty"`
 	ClientMeta            map[string]interface{}      `json:"client_meta,omitempty"`
@@ -137,15 +151,32 @@ type eventSinkRequest struct {
 
 func NewServer(router Router) *Server {
 	storage := memstore.New()
+	// The run-association files live under the Matrix home by default: a
+	// runtime-owned directory outside every workspace. An unresolvable home
+	// leaves it empty and binding fails closed.
+	authorityDir := ""
+	if home, err := matrixhome.Resolve(); err == nil {
+		authorityDir = filepath.Join(home, "run-authority")
+	}
 	server := &Server{
-		router:       router,
-		defaultAgent: "opencode",
-		runCancels:   map[string]context.CancelFunc{},
-		storage:      storage,
+		router:             router,
+		defaultAgent:       "opencode",
+		runCancels:         map[string]context.CancelFunc{},
+		storage:            storage,
+		runAuthorityDir:    authorityDir,
+		runAuthorityOwners: map[string]string{},
 	}
 	server.deliveryStore = rundelivery.NewStore(storage)
 	server.workspaceGrants = workspacegrant.NewStore(storage)
 	return server.withRunStore(runtrace.NewStore(storage))
+}
+
+// WithRunAuthorityDir sets where the run-context files live. The directory is
+// runtime-owned, outside every workspace, because those files state who may
+// act and must not be writable by the work they authorize.
+func (s *Server) WithRunAuthorityDir(dir string) *Server {
+	s.runAuthorityDir = dir
+	return s
 }
 
 func (s *Server) WithAPIKey(key string) *Server {

@@ -37,7 +37,7 @@ func decodeRunRequest(w http.ResponseWriter, r *http.Request) (runRequest, bool)
 		return runRequest{}, false
 	}
 	req.AdditionalDirectories = additionalDirectories
-	if ok := normalizeRunCredential(w, &req); !ok {
+	if ok := normalizeRunReferences(w, &req); !ok {
 		return runRequest{}, false
 	}
 	callerRef, err := runconfig.NormalizeCallerRef(req.CallerRef)
@@ -99,6 +99,14 @@ func (s *Server) prepareRunAgentConfig(w http.ResponseWriter, req *runRequest, a
 		http.Error(w, "Conflict: credential_ref requires a local ACP stdio agent; this agent is launched through another transport or target", http.StatusConflict)
 		return false
 	}
+	// An MCP binding mounts into the local ACP stdio child and its run
+	// association reaches the mounted server through runtime-owned state:
+	// the same local-launch capability a credential reference needs, and the
+	// same fail-closed answer for anything else.
+	if req.MCPBinding != "" && !s.credentialCapableEndpoint(agentID) {
+		http.Error(w, "Conflict: mcp_binding requires a local ACP stdio agent; this agent is launched through another transport or target", http.StatusConflict)
+		return false
+	}
 	if req.ModelID != "" && s.endpointResolver != nil && s.resolveProtocol(agentID) != "acp" {
 		http.Error(w, modelIDConflictMessage(agentID), http.StatusConflict)
 		return false
@@ -116,6 +124,30 @@ func (s *Server) prepareRunAgentConfig(w http.ResponseWriter, req *runRequest, a
 			return false
 		}
 	}
+	return true
+}
+
+// normalizeRunReferences validates the run-bound references a request may
+// carry: the credential reference and the selection of one operator-pinned MCP
+// binding. The binding is a name and nothing else: no command, URL or
+// environment may enter through the request.
+func normalizeRunReferences(w http.ResponseWriter, req *runRequest) bool {
+	if !normalizeRunCredential(w, req) {
+		return false
+	}
+	return normalizeRunMCPBinding(w, req)
+}
+
+func normalizeRunMCPBinding(w http.ResponseWriter, req *runRequest) bool {
+	if req.MCPBinding == "" {
+		return true
+	}
+	name, err := runconfig.NormalizeMCPBindingName(req.MCPBinding)
+	if err != nil {
+		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
+		return false
+	}
+	req.MCPBinding = name
 	return true
 }
 

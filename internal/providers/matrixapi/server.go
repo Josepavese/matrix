@@ -40,6 +40,14 @@ func NewServer(router SessionRouter) *Server {
 	}
 }
 
+// WithRunAuthorityDir sets where the run-context files of mounted MCP
+// bindings live. See the run API's own documentation of the directory: it is
+// runtime-owned, outside every workspace.
+func (s *Server) WithRunAuthorityDir(dir string) *Server {
+	s.runs.WithRunAuthorityDir(dir)
+	return s
+}
+
 // WithAPIKey sets an optional API key for authenticating requests.
 func (s *Server) WithAPIKey(key string) *Server {
 	s.apiKey = key

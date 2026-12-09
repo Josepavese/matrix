@@ -149,7 +149,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # policy (issue #32). Measured 5630; no file, function, parameter or branch
 # budget is relaxed.
 # 2026-12-08: the agent.credential_env pin wiring (issue #34). Measured 5641.
-"cmd/matrix" = 5641
+# 2026-12-09: the mcp_binding configuration loader and set-time validation
+# (issue #38). Measured 5753.
+"cmd/matrix" = 5753
 # 2026-09-23: the generic ACP handler reads the agent's own authMethods through
 # AgentAuthController instead of always returning a hardcoded method, and performs
 # the protocol authenticate for a method the agent published. The port gained its
@@ -217,7 +219,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # governed launcher layer (issue #31).
 # 2026-12-08: the run credential reference passes through run routing (issue
 # #34). Measured 5954.
-"internal/logic/session" = 5954
+# 2026-12-09: the MCP binding fields carried through turn routing (issue #38).
+# Measured 5956.
+"internal/logic/session" = 5956
 # 2026-07-19: stable ACP v1.19/A2A v1.0.1 protocol-neutral request and
 # capability surfaces; retired credential models were deleted.
 # 2026-09-24: provider-neutral remote session identity carries verification
@@ -249,7 +253,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: CredentialEnvPolicy, the owner's pin of delivery names for run
 # credential references (issue #34). Measured 1482.
 # 2026-12-09: the subagent projection thought types (issue #37). Measured 1484.
-"internal/middleware" = 1484
+# 2026-12-09: the MCP binding fields on the request and turn contracts
+# (issue #38). Measured 1490.
+"internal/middleware" = 1490
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -393,7 +399,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: subagent projection, attribution and child/root separation
 # (issue #37). Measured 6452.
 # 2026-12-09: the extracted subagent surface and message handlers. Measured 6468.
-"internal/providers/agents" = 6468
+# 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
+"internal/providers/agents" = 6515
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -458,7 +465,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # to the run and records only its digest (issue #31).
 # 2026-12-08: the run credential reference: decode, lifecycle gate, transport
 # gate and digest-only evidence (issue #34). Measured 2942.
-"internal/providers/runapi" = 2942
+# 2026-12-09: the run authority registry and MCP binding request surface
+# (issue #38). Measured 3041.
+"internal/providers/runapi" = 3041
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -473,7 +482,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the fixture's session configuration surface with the model
 # option (issue #36). Measured 979.
 # 2026-12-09: the subagent qualification scenario (issue #37). Measured 1022.
-"cmd/mock-agent" = 1022
+# 2026-12-09: the run-association and mount fixture (issue #38). Measured 1115.
+# 2026-12-09: the shared run-association name constant import. Measured 1116.
+"cmd/mock-agent" = 1116
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -516,12 +527,14 @@ exclude_dirs = ["vendor", "tests/mocks"]
 [file_overrides]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
 # pin. Measured 286.
-"cmd/matrix/run.go" = 286
+# 2026-12-09: the MCP bindings wiring at boot (issue #38). Measured 287.
+"cmd/matrix/run.go" = 287
 # 2026-12-08: credentialState, the mock's credential reference report. Measured
 # 295.
 # 2026-12-08: the session/set_config_option dispatch case. Measured 297.
 # 2026-12-09: the subagent qualification scenario (issue #37). Measured 331.
-"cmd/mock-agent/main.go" = 331
+# 2026-12-09: the MCP binding fixture prompt case (issue #38). Measured 334.
+"cmd/mock-agent/main.go" = 334
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321
@@ -544,7 +557,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/providers/agents/router.go" = 480
 "internal/providers/agents/router_observer.go" = 400
 # 2026-12-08: run.credential.bound evidence (digest only). Measured 309.
-"internal/providers/runapi/runs.go" = 309
+# 2026-12-09: the run authority bind/withdraw around the turn (issue #38).
+# Measured 320.
+"internal/providers/runapi/runs.go" = 320
 # 2026-12-09: the subagent parent binding (issue #37). Measured 515.
 "pkg/zedacp/client.go" = 515
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2

@@ -2,7 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 )
 
 // fixtureModels are the models the fixture's model option accepts. A request
@@ -76,4 +82,97 @@ func modelOptionsResult(current string, v2 bool) json.RawMessage {
 	}
 	result, _ := json.Marshal(map[string]interface{}{"configOptions": []map[string]interface{}{option}})
 	return result
+}
+
+// runAuthorityState reports what a mounted MCP tool server would see at the
+// moment of invocation: the runtime run association its environment points at,
+// and the run that file authorizes right now. A missing or unreadable file is
+// reported as "denied": that is what an authorization service checking the
+// caller's current run context must conclude.
+func runAuthorityState() string {
+	// The mounted tool server reads the run association from the mount's own
+	// environment, which the agent passes on when it spawns the server: the
+	// fixture reads the same place a real server would.
+	path := mountedRunContextPath()
+	if path == "" {
+		path = strings.TrimSpace(os.Getenv("MATRIX_RUN_CONTEXT_FILE"))
+	}
+	if path == "" {
+		return "mcp_binding=absent run_context=denied reason=no_run_context_file"
+	}
+	payload, err := os.ReadFile(path)
+	if err != nil {
+		return "mcp_binding=present run_context=denied reason=no_current_authority path=" + filepath.Base(path)
+	}
+	var context struct {
+		RunID        string `json:"run_id"`
+		AgentID      string `json:"agent_id"`
+		AuthorityKey string `json:"authority_key"`
+	}
+	if err := json.Unmarshal(payload, &context); err != nil || strings.TrimSpace(context.RunID) == "" {
+		return "mcp_binding=present run_context=denied reason=unreadable_authority path=" + filepath.Base(path)
+	}
+	return "mcp_binding=present run_context=authorized run_id=" + context.RunID + " authority_key=" + context.AuthorityKey[:16] + " " + mountSummary()
+}
+
+// sessionMounts remembers the MCP mounts the client sent at session setup, so
+// a fixture report can state what a mounted tool server would actually see.
+var (
+	sessionMountsMu sync.Mutex
+	sessionMounts   []map[string]interface{}
+)
+
+func recordSessionMounts(params json.RawMessage) {
+	var request struct {
+		McpServers []map[string]interface{} `json:"mcpServers"`
+	}
+	if json.Unmarshal(params, &request) != nil {
+		return
+	}
+	sessionMountsMu.Lock()
+	defer sessionMountsMu.Unlock()
+	sessionMounts = request.McpServers
+}
+
+// mountedRunContextPath is the run-association file path the last mounts
+// carry in their environment.
+func mountedRunContextPath() string {
+	sessionMountsMu.Lock()
+	defer sessionMountsMu.Unlock()
+	for i := len(sessionMounts) - 1; i >= 0; i-- {
+		env, ok := sessionMounts[i]["env"].([]interface{})
+		if !ok {
+			continue
+		}
+		for _, entry := range env {
+			pair, ok := entry.(map[string]interface{})
+			if ok && pair["name"] == runconfig.MCPBindingEnvName {
+				path, _ := pair["value"].(string)
+				return strings.TrimSpace(path)
+			}
+		}
+	}
+	return ""
+}
+
+func mountSummary() string {
+	sessionMountsMu.Lock()
+	defer sessionMountsMu.Unlock()
+	if len(sessionMounts) == 0 {
+		return "mount=none"
+	}
+	parts := make([]string, 0, len(sessionMounts))
+	for _, mount := range sessionMounts {
+		name, _ := mount["name"].(string)
+		carried := false
+		if env, ok := mount["env"].([]interface{}); ok {
+			for _, entry := range env {
+				if pair, ok := entry.(map[string]interface{}); ok && pair["name"] == runconfig.MCPBindingEnvName {
+					carried = true
+				}
+			}
+		}
+		parts = append(parts, "mount="+name+" mount_run_context="+strconv.FormatBool(carried))
+	}
+	return strings.Join(parts, " ")
 }

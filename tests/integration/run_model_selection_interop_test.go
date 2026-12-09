@@ -12,6 +12,7 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/memstore"
 	"github.com/Josepavese/matrix/internal/logic/onboarding"
+	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
 	"github.com/Josepavese/matrix/internal/logic/session"
 	"github.com/Josepavese/matrix/internal/providers/agents"
@@ -21,8 +22,9 @@ import (
 )
 
 type modelStack struct {
-	server *httptest.Server
-	trace  *runtrace.Store
+	server       *httptest.Server
+	trace        *runtrace.Store
+	authorityDir string
 }
 
 // newModelStack drives the real run surface against the fixture peer, started
@@ -57,9 +59,16 @@ func newModelStack(t *testing.T, args ...string) modelStack {
 		Storage:   store,
 		Localizer: staticLocalizer{},
 	}), nil)
+	// The synthetic operator-approved binding of the MCP binding contract:
+	// a named tool server a run may select, whose definition the caller never
+	// supplies.
+	authorityDir := t.TempDir()
+	router.SetMCPBindings(map[string]runconfig.MCPBinding{
+		"fixture-tools": {Name: "fixture-tools", Command: "fixture-mcp-server", Args: []string{"--tools"}, Env: [][2]string{{"FIXTURE_TOKEN", "static"}}},
+	})
 	mux := http.NewServeMux()
-	matrixapi.NewServer(mgr).WithTraceStorage(store).WithEndpointResolver(resolver).RegisterRoutes(mux)
-	return modelStack{server: httptest.NewServer(mux), trace: runtrace.NewStore(store)}
+	matrixapi.NewServer(mgr).WithTraceStorage(store).WithEndpointResolver(resolver).WithRunAuthorityDir(authorityDir).RegisterRoutes(mux)
+	return modelStack{server: httptest.NewServer(mux), trace: runtrace.NewStore(store), authorityDir: authorityDir}
 }
 
 // TestInteropModelSelectionIsConfirmedOnBothGenerations is issue #36's

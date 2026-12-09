@@ -54,6 +54,8 @@ type ConversationTurn struct {
 	SidecarCapsules          []SidecarCapsule
 	Tools                    []Tool
 	McpServers               []McpServerConfig
+	MCPBinding               string
+	MCPRunContextPath        string
 	AdditionalDirectories    []string
 	CallerRef                string
 	ThoughtNotifier          ThoughtNotifier

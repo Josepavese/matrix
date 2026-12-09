@@ -183,6 +183,7 @@ func (p *acpV2Peer) handleSessionRequest(req jsonRPCRequest) jsonRPCResponse {
 	switch req.Method {
 	case "session/new":
 		p.record("request", req.Method, nil)
+		recordSessionMounts(req.Params)
 		resp.Result = json.RawMessage(`{"sessionId": "mock-session-id"}`)
 	case "session/list":
 		p.record("request", req.Method, nil)

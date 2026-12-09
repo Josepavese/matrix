@@ -270,6 +270,19 @@ func (s *Server) route(ctx context.Context, exec runExecution, prepared sessionS
 	if err := s.admitRunContent(ctx, req, exec.agentID); err != nil {
 		return routeResult{}, err
 	}
+	// An approved MCP binding is mounted for exactly this run: the run
+	// association is bound before any tool call can happen and withdrawn the
+	// moment the run ends, so a server retained across runs never carries a
+	// previous run's authority and a call outside a run finds none.
+	var authority runAuthorityBinding
+	if strings.TrimSpace(req.MCPBinding) != "" {
+		bound, err := s.bindRunAuthority(req, exec.agentID, exec.runID)
+		if err != nil {
+			return routeResult{}, err
+		}
+		authority = bound
+		defer s.withdrawRunAuthority(authority)
+	}
 	if richer, ok := s.router.(middleware.ConversationRequestRouter); ok {
 		output, err := richer.RouteConversation(ctx, middleware.ConversationRequest{
 			Capacity:              requestedCapacity(req),
@@ -288,6 +301,8 @@ func (s *Server) route(ctx context.Context, exec runExecution, prepared sessionS
 			CallerRef:             req.CallerRef,
 			CredentialEnv:         credentialEnv(req.CredentialRef),
 			CredentialPath:        credentialPath(req.CredentialRef),
+			MCPBinding:            req.MCPBinding,
+			MCPRunContextPath:     authority.path,
 			Notifier:              notifier,
 			NonInteractive:        true,
 		})

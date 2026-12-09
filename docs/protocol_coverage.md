@@ -388,6 +388,32 @@ earlier generation-based routing sent `session/set_model` on version 2, which
 no schema defines and peers answer with `Method not found`; that surface is
 removed.)
 
+Operator-approved MCP tool bindings: **supported on both generations** (both
+schema generations define `mcpServers` in session setup). An operator pins a
+named tool server under `mcp_binding.<name>.<field>` (`command`/`args`/`env` or
+`url`/`type`), and an authorized run selects that name with `mcp_binding` on
+`POST /v1/runs`. The request is a selection only: no command, URL or
+environment crosses it, so a caller can mount nothing the operator did not
+approve, and a name the operator never defined fails explicitly without
+mounting anything.
+- The mount requires a local ACP stdio agent (the same local-launch capability
+  a `credential_ref` needs) and fails closed - 409 - for any other transport,
+  protocol or sandboxed target.
+- The run association reaches the mounted server outside model input and tool
+  arguments: a runtime-owned context file (owner-only permissions, outside
+  every workspace) delivered under the runtime's own `MATRIX_RUN_CONTEXT_FILE`
+  name, which no operator knob and no request may define. Its content names
+  the single currently authorized run and its authority key.
+- The association is bound before any tool call and withdrawn the moment the
+  run ends: a server retained or resumed across turns is rebound to the
+  current run and never carries a previous run's authority, a call after
+  cancel or with stale context finds no authority and is denied, and one
+  mounted binding serves one run at a time - an overlapping run is refused
+  with the owning run named, which keeps every invocation attributable.
+- The governed terminal path and every existing permission surface are
+  unchanged: observation of a binding grants nothing beyond mounting the
+  approved server.
+
 Agent-owned subagents: **supported on both generations, within the RFD
 contract**. An agent that delegates work to subagents exposes them as child
 sessions with `subagent_update` on the parent (the outer `sessionId` is the
