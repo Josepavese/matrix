@@ -21,7 +21,16 @@ jobs:
             suffix: ''
           - os: windows-latest
             suffix: '.exe'
-          - os: macos-latest
+          # The macOS leg runs on the Intel label on purpose: since November
+          # 2026 GitHub's hosted macOS arm64 pool (macos-latest, macos-26,
+          # macos-15, xcode-27) has a capacity shortage, and jobs are queued
+          # about 15 minutes and then cancelled without a single step, with
+          # the annotation "The job was not acquired by Runner of type hosted
+          # even after multiple attempts". GitHub confirmed the shortage
+          # (community discussions 211885, 215182, 212075). The Intel pool
+          # acquires runners; the platform contracts this job verifies are
+          # architecture-independent.
+          - os: macos-15-intel
             suffix: ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
