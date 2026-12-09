@@ -109,6 +109,22 @@ func (p *acpV2Peer) fixtureTurn(params struct {
 	report := ""
 	legacy := false
 	switch {
+	case promptHasText(params.Prompt, "__BOUNDED_FEED_TEST__"):
+		report = ""
+		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(p.promptMode == promptModeLegacy)})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{
+			"sessionUpdate": "agent_thought_chunk",
+			"content":       map[string]interface{}{"type": "text", "text": strings.Repeat("synthetic-diagnostic-", 250000)},
+		})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{
+			"sessionUpdate": "agent_message_chunk",
+			"content":       map[string]interface{}{"type": "text", "text": "bounded-feed-final"},
+		})
+		writeSessionUpdate(params.SessionID, map[string]interface{}{
+			"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
+		})
+		return jsonRPCResponse{}, true
 	case promptHasText(params.Prompt, "__RESUME_CREDENTIAL_TEST__"):
 		report = resumeCredentialState()
 	case promptHasText(params.Prompt, "__MCP_BINDING_TEST__"):

@@ -151,7 +151,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the agent.credential_env pin wiring (issue #34). Measured 5641.
 # 2026-12-09: the mcp_binding configuration loader and set-time validation
 # (issue #38). Measured 5753.
-"cmd/matrix" = 5753
+"cmd/matrix" = 5761
 # 2026-09-23: the generic ACP handler reads the agent's own authMethods through
 # AgentAuthController instead of always returning a hardcoded method, and performs
 # the protocol authenticate for a method the agent published. The port gained its
@@ -187,7 +187,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # ceilings unchanged.
 # 2026-11-28: read the same durable run reservation from the submission and
 # recovery paths. Increase by the measured lookup delta.
-"internal/logic/runtrace" = 1811
+"internal/logic/runtrace" = 1915
 # 2026-11-14: the tool projection stops letting result-body words decide an
 # action. Protocol kind, declared tool identity and free-form text are now
 # separate evidence classes; a result update without a kind or identity stays
@@ -469,7 +469,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # gate and digest-only evidence (issue #34). Measured 2942.
 # 2026-12-09: the run authority registry and MCP binding request surface
 # (issue #38). Measured 3041.
-"internal/providers/runapi" = 3057
+"internal/providers/runapi" = 3068
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -489,7 +489,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
 # 2026-12-09: the read-only action facts and load-mount recording (issues #40,
 # #41). Measured 1209.
-"cmd/mock-agent" = 1218
+"cmd/mock-agent" = 1243
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -533,7 +533,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
 # pin. Measured 286.
 # 2026-12-09: the MCP bindings wiring at boot (issue #38). Measured 287.
-"cmd/matrix/run.go" = 287
+"cmd/matrix/run.go" = 295
 # 2026-12-08: credentialState, the mock's credential reference report. Measured
 # 295.
 # 2026-12-08: the session/set_config_option dispatch case. Measured 297.
@@ -541,7 +541,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding fixture prompt case (issue #38). Measured 334.
 # 2026-12-09: the durable-resume fixture prompt case and session identity
 # (issue #39). Measured 340.
-"cmd/mock-agent/main.go" = 340
+"cmd/mock-agent/main.go" = 349
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321

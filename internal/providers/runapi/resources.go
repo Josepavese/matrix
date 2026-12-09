@@ -66,6 +66,10 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request, runID s
 	}
 	limit := parsePositiveInt(r.URL.Query().Get("limit"))
 	after := strings.TrimSpace(r.URL.Query().Get("after"))
+	// An explicitly selected byte-bounded projection: identity, cursor and
+	// typed attribution survive, large diagnostic payloads are replaced by
+	// their accounting. The default feed remains the diagnostic surface.
+	bounded := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("projection")), "bounded")
 	if _, found, err := s.runStore.LoadRun(runID); err != nil {
 		slog.Error("matrix run read failed", "error", err, "run_id", runID)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -78,6 +82,16 @@ func (s *Server) handleRunEvents(w http.ResponseWriter, r *http.Request, runID s
 	if err != nil {
 		slog.Error("matrix run events read failed", "error", err, "run_id", runID)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	if bounded {
+		projected := make([]runtrace.BoundedEvent, 0, len(events))
+		for _, event := range events {
+			projected = append(projected, event.Bounded())
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"run_id": runID, "projection": "bounded", "events": projected, "next_cursor": nextCursor(events),
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"run_id": runID, "events": events, "next_cursor": nextCursor(events)})

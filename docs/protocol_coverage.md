@@ -406,6 +406,23 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Byte-bounded event projection: **supported**. `GET /v1/runs/<id>/events`
+takes an explicit `projection=bounded`, which keeps each event's identity,
+cursor and typed attribution while replacing large diagnostic payloads with
+their byte accounting (`omitted_bytes`), capping retained texts at 4 KiB and
+retaining the content digest and any content reference. One projected event
+is bounded by the documented ceiling (16 KiB), so a reader with a response
+budget can always advance past a large observation and still receive the
+public final answer and the terminal state in order. The full payload stays
+reachable through the default feed by event identity
+(`after=<sequence-1>&limit=1`), which remains the diagnostic surface.
+
+Daemon shutdown retires owned resources before exit: the shutdown phase is
+joined, so an ordinary signal completes the retirement of owned sandbox
+containers - including stopped ones - before the process exits, and bounded
+cleanup failures are surfaced with non-secret detail. Containers owned by
+other runs remain in custody.
+
 Run credentials inside a sandbox: **supported** when the sandbox boundary
 declares the capability (`run_credentials`). Under it, a sandboxed worker
 carries worker-owned, process-bound references with the same restrictions as

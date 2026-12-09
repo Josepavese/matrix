@@ -121,30 +121,42 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 	if err := json.Unmarshal(req.Params, &params); err != nil {
 		return nil, false
 	}
-	switch {
-	case promptHasText(params.Prompt, "__TERMINAL_TEST__"):
-		writeTerminalRequest(params.SessionID)
-		writeTerminalNotification(scanner, params.SessionID)
-	case promptHasText(params.Prompt, "__CALLER_REF_TEST__"):
-		writeCallerRefTerminalResult(scanner, params.SessionID)
-	case promptHasText(params.Prompt, "__PINNED_PERMISSION_TEST__"):
-		writePermissionFlow(scanner, params.SessionID, os.Getenv("MATRIX_MOCK_LAUNCHER"), true)
-	case promptHasText(params.Prompt, "__UNPINNED_PERMISSION_TEST__"):
-		writePermissionFlow(scanner, params.SessionID, "echo", false)
-	case promptHasText(params.Prompt, "__SUBAGENT_TEST__"):
-		writeSubagentScenario(params.SessionID)
-	case promptHasText(params.Prompt, "__MCP_BINDING_TEST__"):
-		writeMessageNotification(params.SessionID, runAuthorityState())
-	case promptHasText(params.Prompt, "__RESUME_CREDENTIAL_TEST__"):
-		writeMessageNotification(params.SessionID, resumeCredentialState())
-	case promptHasText(params.Prompt, "__CREDENTIAL_TEST__"):
-		writeMessageNotification(params.SessionID, credentialState())
-	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):
-		handleElicitation(scanner, params.SessionID)
-	default:
-		writeMessageNotification(params.SessionID, "I am a mock agent responding via stdio.")
-	}
+	promptFixture(scanner, params.SessionID, params.Prompt)
 	return json.RawMessage(`{"stopReason": "end_turn"}`), true
+}
+
+// promptFixture answers the fixture prompts that exercise one contract each,
+// and the ordinary mock reply for anything else.
+func promptFixture(scanner *bufio.Scanner, sessionID string, prompt []promptPart) {
+	switch {
+	case promptHasText(prompt, "__TERMINAL_TEST__"):
+		writeTerminalRequest(sessionID)
+		writeTerminalNotification(scanner, sessionID)
+	case promptHasText(prompt, "__CALLER_REF_TEST__"):
+		writeCallerRefTerminalResult(scanner, sessionID)
+	case promptHasText(prompt, "__PINNED_PERMISSION_TEST__"):
+		writePermissionFlow(scanner, sessionID, os.Getenv("MATRIX_MOCK_LAUNCHER"), true)
+	case promptHasText(prompt, "__UNPINNED_PERMISSION_TEST__"):
+		writePermissionFlow(scanner, sessionID, "echo", false)
+	case promptHasText(prompt, "__SUBAGENT_TEST__"):
+		writeSubagentScenario(sessionID)
+	case promptHasText(prompt, "__MCP_BINDING_TEST__"):
+		writeMessageNotification(sessionID, runAuthorityState())
+	case promptHasText(prompt, "__BOUNDED_FEED_TEST__"):
+		writeSessionUpdate(sessionID, map[string]interface{}{
+			"sessionUpdate": "agent_thought_chunk",
+			"content":       map[string]interface{}{"type": "text", "text": strings.Repeat("synthetic-diagnostic-", 250000)},
+		})
+		writeMessageNotification(sessionID, "bounded-feed-final")
+	case promptHasText(prompt, "__RESUME_CREDENTIAL_TEST__"):
+		writeMessageNotification(sessionID, resumeCredentialState())
+	case promptHasText(prompt, "__CREDENTIAL_TEST__"):
+		writeMessageNotification(sessionID, credentialState())
+	case promptHasText(prompt, "__ELICITATION_TEST__"):
+		handleElicitation(scanner, sessionID)
+	default:
+		writeMessageNotification(sessionID, "I am a mock agent responding via stdio.")
+	}
 }
 
 // handleElicitation exercises the stable ACP elicitation request as a real

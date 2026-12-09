@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Josepavese/matrix/internal/logic/agentcatalog"
@@ -255,19 +256,27 @@ var runCmd = &cobra.Command{
 			}
 		}()
 
-		// Graceful shutdown: wait for signal then shut down HTTP server + agent router
+		// Graceful shutdown: wait for signal then shut down HTTP server + agent
+		// router. The join is part of the contract: retiring this daemon's own
+		// resources - including owned sandbox containers - completes before
+		// the process exits, so an ordinary signal never strands them.
+		var shutdownDone sync.WaitGroup
+		shutdownDone.Add(1)
 		go func() {
+			defer shutdownDone.Done()
 			<-ctx.Done()
 			log.Info("shutting down...", "event", "shutdown_started")
 			if err := channelruntime.StopAll(gateways); err != nil {
 				log.Warn("channel runtime shutdown error", "event", "channel_runtime_shutdown_error", "error", err)
 			}
 			agentRouter.Close()
+			log.Info("agent router closed", "event", "shutdown_router_closed")
 			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer shutdownCancel()
 			if err := httpServer.Shutdown(shutdownCtx); err != nil {
 				log.Warn("http server shutdown error", "event", "http_shutdown_error", "error", err)
 			}
+			log.Info("shutdown complete", "event", "shutdown_completed")
 		}()
 
 		// Start JSON-RPC Server (blocks until context cancelled)
@@ -275,10 +284,14 @@ var runCmd = &cobra.Command{
 		if err := srv.Start(ctx, jsonrpcAddr); err != nil {
 			log.Error("jsonrpc daemon stopped with error", "event", "jsonrpc_daemon_stopped", "error", err, "addr", jsonrpcAddr)
 			cancel()
+			shutdownDone.Wait()
 			os.Exit(1)
 		}
-		log.Info("matrix daemon exited cleanly", "event", "daemon_exited")
 		cancel()
+		// Join the shutdown before declaring the exit: the owned resources are
+		// retired by then, including the sandbox containers of finished runs.
+		shutdownDone.Wait()
+		log.Info("matrix daemon exited cleanly", "event", "daemon_exited")
 		return nil
 	},
 }
