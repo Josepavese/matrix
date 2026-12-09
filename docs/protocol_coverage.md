@@ -406,6 +406,17 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Frozen npm distributions: **supported**. An operator-approved registry entry
+may pin an exact package version and entry (`version`, `entry`) plus the
+closure aggregate identity (`closure_sha256`). The ordinary install path then
+materializes the exact closure, inventories it one file at a time into a
+read-only `matrix-artifact-inventory.json` bound to the executable the worker
+runs, and registers the inventoried entry as the launcher - no npx, and
+nothing is resolved or downloaded when starting the peer. A pinned identity
+that does not match refuses the install; without a pin, the computed identity
+is recorded for the owner to approve. At start, the read-only inventory is
+re-measured: absent or mismatched evidence refuses the launch.
+
 Byte-bounded event projection: **supported**. `GET /v1/runs/<id>/events`
 takes an explicit `projection=bounded`, which keeps each event's identity,
 cursor and typed attribution while replacing large diagnostic payloads with

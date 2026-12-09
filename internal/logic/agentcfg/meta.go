@@ -48,14 +48,18 @@ const (
 // Override names the operator opt-in that allowed an install the default policy
 // would have refused. It never sets Verified.
 type ArtifactVerification struct {
-	Verified   bool                       `json:"verified"`
-	Status     ArtifactVerificationStatus `json:"status"`
-	Platform   string                     `json:"platform,omitempty"`
-	Artifact   string                     `json:"artifact,omitempty"`
-	Expected   string                     `json:"expected_sha256,omitempty"`
-	Actual     string                     `json:"actual_sha256,omitempty"`
-	Override   string                     `json:"override,omitempty"`
-	VerifiedAt time.Time                  `json:"verified_at"`
+	Verified bool                       `json:"verified"`
+	Status   ArtifactVerificationStatus `json:"status"`
+	// Closure names the materialized directory whose read-only inventory must
+	// verify when the peer starts. It is the marker of a frozen install: an
+	// absent or mismatched inventory refuses the start instead of launching.
+	Closure    string    `json:"closure,omitempty"`
+	Platform   string    `json:"platform,omitempty"`
+	Artifact   string    `json:"artifact,omitempty"`
+	Expected   string    `json:"expected_sha256,omitempty"`
+	Actual     string    `json:"actual_sha256,omitempty"`
+	Override   string    `json:"override,omitempty"`
+	VerifiedAt time.Time `json:"verified_at"`
 }
 
 // Describe renders the outcome as one human-readable line. "not published" and

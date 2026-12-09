@@ -69,11 +69,31 @@ type BinaryDist struct {
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// NpxDist represents an NPX-based distribution.
+// NpxDist represents an NPX-based distribution. With Version, Entry and
+// ClosureSHA256 it is a frozen distribution: the exact package version is
+// materialized through the ordinary install path, the installed closure is
+// inventoried, and the aggregate identity is the pin the operator approved -
+// no package resolution or download ever happens when starting the peer.
 type NpxDist struct {
 	Package string            `json:"package"`
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
+	// Version is the exact package version. Present with Entry makes the
+	// distribution frozen.
+	Version string `json:"version,omitempty"`
+	// Entry is the executable path inside the installed closure, relative to
+	// the agent directory (for example node_modules/<pkg>/dist/index.js).
+	Entry string `json:"entry,omitempty"`
+	// ClosureSHA256 is the operator-pinned aggregate identity of the whole
+	// installed closure. Empty records the computed identity without pinning
+	// it; a mismatch refuses the install.
+	ClosureSHA256 string `json:"closure_sha256,omitempty"`
+}
+
+// Frozen reports whether this distribution pins an exact, materialized
+// closure instead of resolving at launch.
+func (d *NpxDist) Frozen() bool {
+	return d != nil && strings.TrimSpace(d.Version) != "" && strings.TrimSpace(d.Entry) != ""
 }
 
 // UvxDist represents a UVX-based distribution.

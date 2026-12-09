@@ -211,6 +211,21 @@ func (inst *Installer) installResolved(ctx context.Context, plan registryInstall
 	if resolved.Type != "npx" && resolved.Type != "uvx" {
 		return fmt.Errorf("unsupported distribution type: %s", resolved.Type)
 	}
+	// A frozen npm distribution is materialized and verified through the
+	// ordinary install path: exact version, inventoried closure, aggregate
+	// identity pinned by the operator. Starting the peer resolves nothing.
+	if dist := manifest.Distribution.Npx; dist.Frozen() {
+		inst.progressf("Installing frozen npm agent '%s' (%s@%s)\n", manifest.ID, dist.Package, dist.Version)
+		target, err := agentinstall.AgentDir(inst.baseDir, plan.agentID)
+		if err != nil {
+			return err
+		}
+		return agentinstall.InstallPinnedNPM(ctx, agentinstall.Config{
+			FS: inst.fs, Process: inst.proc, Target: target, Env: agentinstall.EnvSlice(dist.Env),
+		}, agentinstall.PinnedNPM{
+			Package: dist.Package, Version: dist.Version, Entry: dist.Entry, ClosureSHA256: dist.ClosureSHA256,
+		}, register)
+	}
 	if manifest.Distribution.Npx == nil || !agentidentity.IsCanonicalCodexPackage(manifest.Distribution.Npx.Package) {
 		inst.progressf("Registering %s agent '%s' (v%s) via %s\n", resolved.Type, manifest.ID, manifest.Version, resolved.Type)
 		return register(agentcfg.Config{

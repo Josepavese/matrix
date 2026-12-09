@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Josepavese/matrix/internal/logic/agentcfg"
+	"github.com/Josepavese/matrix/internal/logic/agentinstall"
 	"github.com/Josepavese/matrix/internal/logic/agentlaunch"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
@@ -129,6 +131,22 @@ func (s *Supervisor) GetAgentSystemPrompt(agentID string) (middleware.SystemProm
 }
 
 // GetAgentEndpoint returns the normalized endpoint description for the agent.
+// verifyFrozenArtifact re-measures a frozen install against its read-only
+// inventory before the peer starts. The evidence is what the operator
+// approved: absent or mismatched, the start is refused - nothing is resolved,
+// downloaded or repaired at launch.
+func (s *Supervisor) verifyFrozenArtifact(agentID string) error {
+	meta, err := agentcfg.LoadMeta(s.store, agentID)
+	if err != nil {
+		return err
+	}
+	verification := meta.ArtifactVerification
+	if verification == nil || strings.TrimSpace(verification.Closure) == "" {
+		return nil
+	}
+	return agentinstall.VerifyInstalledArtifact(verification.Closure)
+}
+
 func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoint, error) {
 	cfg, err := s.registry.Get(agentID)
 	if err != nil {
@@ -139,8 +157,13 @@ func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoi
 	}
 	endpoint := protocolEndpointFromAgentConfig(cfg)
 
-	// On-demand ACP stdio agents are spawned by the router.
+	// On-demand ACP stdio agents are spawned by the router. A frozen install
+	// starts only on verified evidence: the read-only inventory is re-measured
+	// before the peer launches, and an absent or mismatched one refuses.
 	if endpoint.Kind == middleware.ProtocolKindACP && endpoint.Transport == "stdio" {
+		if err := s.verifyFrozenArtifact(agentID); err != nil {
+			return middleware.ProtocolEndpoint{}, err
+		}
 		endpoint.Command = cfg.Command
 		return endpoint, nil
 	}
