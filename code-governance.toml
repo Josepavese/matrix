@@ -400,7 +400,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # (issue #37). Measured 6452.
 # 2026-12-09: the extracted subagent surface and message handlers. Measured 6468.
 # 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
-"internal/providers/agents" = 6515
+# 2026-12-09: the one-shot credential client teardown and strict resume
+# (issue #39). Measured 6520.
+"internal/providers/agents" = 6520
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -484,7 +486,8 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the subagent qualification scenario (issue #37). Measured 1022.
 # 2026-12-09: the run-association and mount fixture (issue #38). Measured 1115.
 # 2026-12-09: the shared run-association name constant import. Measured 1116.
-"cmd/mock-agent" = 1116
+# 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
+"cmd/mock-agent" = 1199
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -534,7 +537,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-08: the session/set_config_option dispatch case. Measured 297.
 # 2026-12-09: the subagent qualification scenario (issue #37). Measured 331.
 # 2026-12-09: the MCP binding fixture prompt case (issue #38). Measured 334.
-"cmd/mock-agent/main.go" = 334
+# 2026-12-09: the durable-resume fixture prompt case and session identity
+# (issue #39). Measured 340.
+"cmd/mock-agent/main.go" = 340
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321

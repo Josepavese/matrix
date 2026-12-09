@@ -33,6 +33,13 @@ type credentialStack struct {
 // configured exactly as an owner would: one delivery name, nothing else.
 func newCredentialStack(t *testing.T) credentialStack {
 	t.Helper()
+	return newCredentialStackEnv(t)
+}
+
+// newCredentialStackEnv builds the same worker with extra fixture environment,
+// for the resume lifecycle cases that need a peer which refuses or pins.
+func newCredentialStackEnv(t *testing.T, extra ...string) credentialStack {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX launcher and process environment")
 	}
@@ -47,10 +54,10 @@ func newCredentialStack(t *testing.T) credentialStack {
 	resolver := &realAgentResolver{
 		protocol: "stdio",
 		bin:      mockBin,
-		env: []string{
+		env: append([]string{
 			"MATRIX_MOCK_CREDENTIAL_ENV=DEEPSEEK_API_KEY_FILE",
 			"MATRIX_MOCK_PID_FILE=" + pidFile,
-		},
+		}, extra...),
 	}
 	router := agents.NewRouter(resolver)
 	router.SetTrustMode(func() bool { return true })

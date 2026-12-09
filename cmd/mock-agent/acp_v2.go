@@ -184,6 +184,7 @@ func (p *acpV2Peer) handleSessionRequest(req jsonRPCRequest) jsonRPCResponse {
 	case "session/new":
 		p.record("request", req.Method, nil)
 		recordSessionMounts(req.Params)
+		recordSessionID("mock-session-id")
 		resp.Result = json.RawMessage(`{"sessionId": "mock-session-id"}`)
 	case "session/list":
 		p.record("request", req.Method, nil)
@@ -194,6 +195,9 @@ func (p *acpV2Peer) handleSessionRequest(req jsonRPCRequest) jsonRPCResponse {
 	case "auth/status":
 		p.record("request", req.Method, nil)
 		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
+	case "session/load":
+		p.record("request", req.Method, nil)
+		return handleSessionLoad(req)
 	case "session/set_config_option":
 		p.record("request", req.Method, nil)
 		return handleSetConfigOption(req, true)

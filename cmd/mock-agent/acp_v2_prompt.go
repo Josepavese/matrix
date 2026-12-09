@@ -74,25 +74,8 @@ func (p *acpV2Peer) prompt(req jsonRPCRequest) (jsonRPCResponse, bool) {
 		resp.Error = p.authenticationRequiredError()
 		return resp, true
 	}
-	if promptHasText(params.Prompt, "__MCP_BINDING_TEST__") {
-		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(false)})
-		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
-		writeAgentChunk(params.SessionID, agentMessageID, runAuthorityState())
-		writeSessionUpdate(params.SessionID, map[string]interface{}{
-			"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
-		})
-		return jsonRPCResponse{}, false
-	}
-	if promptHasText(params.Prompt, "__SUBAGENT_TEST__") {
-		writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(p.promptMode == promptModeLegacy)})
-		writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
-		writeSubagentScenario(params.SessionID)
-		// The root's own terminal state, which is what ends the turn: the
-		// children's idle and error states never do.
-		writeSessionUpdate(params.SessionID, map[string]interface{}{
-			"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
-		})
-		return jsonRPCResponse{}, false
+	if report, ok := p.fixtureTurn(params, req); ok {
+		return report, true
 	}
 	if p.promptMode == promptModeSilent || p.promptMode == promptModeLegacy {
 		if p.promptMode == promptModeLegacy {
@@ -114,6 +97,41 @@ func (p *acpV2Peer) prompt(req jsonRPCRequest) (jsonRPCResponse, bool) {
 		p.streamLifecycleTurn(params.SessionID)
 	}
 	return jsonRPCResponse{}, false
+}
+
+// fixtureTurn answers the fixture prompts that report one contract's state:
+// the run credential association, the MCP run authority, or the subagent
+// scenario. Each streams its report and ends on the root's own terminal state.
+func (p *acpV2Peer) fixtureTurn(params struct {
+	SessionID string       `json:"sessionId"`
+	Prompt    []promptPart `json:"prompt"`
+}, req jsonRPCRequest) (jsonRPCResponse, bool) {
+	report := ""
+	legacy := false
+	switch {
+	case promptHasText(params.Prompt, "__RESUME_CREDENTIAL_TEST__"):
+		report = resumeCredentialState()
+	case promptHasText(params.Prompt, "__MCP_BINDING_TEST__"):
+		report = runAuthorityState()
+	case promptHasText(params.Prompt, "__SUBAGENT_TEST__"):
+		report = ""
+		legacy = p.promptMode == promptModeLegacy
+	default:
+		return jsonRPCResponse{}, false
+	}
+	writeJSON(jsonRPCResponse{JSONRPC: "2.0", ID: req.ID, Result: promptAcknowledgement(legacy)})
+	writeSessionUpdate(params.SessionID, map[string]interface{}{"sessionUpdate": "state_update", "state": "running"})
+	if report != "" {
+		writeAgentChunk(params.SessionID, agentMessageID, report)
+	} else {
+		writeSubagentScenario(params.SessionID)
+	}
+	// The root's own terminal state, which is what ends the turn: a child's
+	// idle and error states never do.
+	writeSessionUpdate(params.SessionID, map[string]interface{}{
+		"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn",
+	})
+	return jsonRPCResponse{}, true
 }
 
 // promptAcknowledgement is the successful prompt response. Version 2 requires

@@ -77,12 +77,16 @@ func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse,
 	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {
 	case "initialize":
-		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {"auth": {"status": {}}}}`)
+		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {"auth": {"status": {}}, "loadSession": true, "sessionCapabilities": {"list": true, "resume": true, "close": true, "delete": true}}}`)
 	case "auth/status":
 		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
 	case "session/new":
 		recordSessionMounts(req.Params)
-		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(nextSessionID()) + `}`)
+		id := nextSessionID()
+		recordSessionID(id)
+		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(id) + `}`)
+	case "session/load":
+		return handleSessionLoad(req), true
 	case "session/set_config_option":
 		return handleSetConfigOption(req, false), true
 	case "session/prompt":
@@ -131,6 +135,8 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 		writeSubagentScenario(params.SessionID)
 	case promptHasText(params.Prompt, "__MCP_BINDING_TEST__"):
 		writeMessageNotification(params.SessionID, runAuthorityState())
+	case promptHasText(params.Prompt, "__RESUME_CREDENTIAL_TEST__"):
+		writeMessageNotification(params.SessionID, resumeCredentialState())
 	case promptHasText(params.Prompt, "__CREDENTIAL_TEST__"):
 		writeMessageNotification(params.SessionID, credentialState())
 	case promptHasText(params.Prompt, "__ELICITATION_TEST__"):

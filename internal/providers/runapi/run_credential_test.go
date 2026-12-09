@@ -30,9 +30,16 @@ func postRun(t *testing.T, server *Server, body map[string]interface{}) *httptes
 	return w
 }
 
-func TestRunCredentialRefRequiresEphemeralPolicy(t *testing.T) {
+// TestRunCredentialRefOnDurableSessionIsAccepted is issue #39's gate: a
+// run-bound reference is bound to one run and its one-shot process on every
+// session policy. The durable policy is the opt-in lifecycle that resumes the
+// caller's persisted session while still tearing the process down and
+// retiring the reference after the run.
+func TestRunCredentialRefOnDurableSessionIsAccepted(t *testing.T) {
 	router := &runTestRouter{}
-	server := NewServer(router).WithTraceStorage(memstore.New())
+	server := NewServer(router).WithTraceStorage(memstore.New()).WithEndpointResolver(credentialTestResolver{
+		endpoint: middleware.ProtocolEndpoint{Kind: "acp", Transport: "stdio"},
+	})
 	w := postRun(t, server, map[string]interface{}{
 		"channel_id":     "cred-channel",
 		"agent_id":       "opencode",
@@ -41,8 +48,8 @@ func TestRunCredentialRefRequiresEphemeralPolicy(t *testing.T) {
 		"credential_ref": map[string]string{"env": "DEEPSEEK_API_KEY_FILE", "path": "/run/owner/7f3a.key"},
 		"session_policy": "keep_existing",
 	})
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
+	if w.Code != http.StatusCreated {
+		t.Fatalf("a durable run with a run-bound reference must be accepted, got %d: %s", w.Code, w.Body.String())
 	}
 }
 

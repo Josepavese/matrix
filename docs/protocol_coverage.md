@@ -388,6 +388,24 @@ earlier generation-based routing sent `session/set_model` on version 2, which
 no schema defines and peers answer with `Method not found`; that surface is
 removed.)
 
+Run-bound credentials on durable sessions: **supported**. A run credential
+reference is bound to one run and its one-shot process on every session
+policy: an ephemeral run deletes its session with it, and a durable run - the
+opt-in lifecycle - resumes the caller's exact persisted session while still
+tearing the process down and retiring the reference after the run. The
+guarantees, all fail-closed:
+- the reference is delivered per process under the owner's pinned name and
+  never retained: the process dies with the run, the value appears in nothing
+  Matrix records, and a later run gets a fresh process and a fresh exposure,
+  even for the same reference;
+- a credential-bound turn never follows a replacement session: when the
+  session it was authorized for cannot be resumed, the run fails explicitly
+  instead of silently starting a different one (a run with no session yet
+  creates one, which starts the association);
+- a stale or foreign session association is refused by the peer's own resume
+  answer, and that refusal is the run's failure - never a quiet re-creation
+  under the requested name.
+
 Operator-approved MCP tool bindings: **supported on both generations** (both
 schema generations define `mcpServers` in session setup). An operator pins a
 named tool server under `mcp_binding.<name>.<field>` (`command`/`args`/`env` or

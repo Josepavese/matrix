@@ -370,6 +370,15 @@ func (r *Router) Route(ctx context.Context, req middleware.RouteRequest) (string
 		return "", "", nil, middleware.ConversationMetadata{}, err
 	}
 	defer release()
+	// A run-bound credential client is one-shot: its process holds the
+	// reference in its environment, and the reference is bound to exactly one
+	// run. When the run's turn ends, the client and its process go with it,
+	// so the next run starts fresh even for the same reference.
+	defer func() {
+		if clientCacheKeyHasCredential(key) {
+			r.evictCachedClient(key)
+		}
+	}()
 	output, remoteSessionID, tools, metadata, err := r.executePrompt(ctx, client, req)
 	if err != nil {
 		r.evictClientAfterTurnFailure(key, client, remoteSessionID, err)
@@ -556,12 +565,17 @@ func (r *Router) executePrompt(ctx context.Context, client middleware.Conversati
 		mcpServers = append(append([]middleware.McpServerConfig(nil), req.McpServers...), mount)
 	}
 	turn := middleware.ConversationTurn{
-		AgentID:                  req.AgentID,
+		AgentID: req.AgentID,
+		// A run-bound credential never follows a replacement session: when
+		// there is a session to resume and it cannot be resumed, the run
+		// fails and the authorization is not quietly transferred somewhere
+		// else. A run with no session yet creates one, which is the start of
+		// the association, not a replacement of it.
+		StrictSession:            req.StrictSession || (req.CredentialEnv != "" && req.AgentSessionID != ""),
 		ModelID:                  req.ModelID,
 		FallbackModelID:          req.FallbackModelID,
 		LogicalSessionID:         req.LogicalSessionID,
 		RemoteSessionID:          req.AgentSessionID,
-		StrictSession:            req.StrictSession,
 		WorkspacePath:            req.WorkspacePath,
 		Message:                  req.Message,
 		ContentBlocks:            req.ContentBlocks,
@@ -578,7 +592,7 @@ func (r *Router) executePrompt(ctx context.Context, client middleware.Conversati
 		LiveContextAttach:        req.LiveContextAttach,
 	}
 	result, err := client.ExecuteTurn(ctx, turn)
-	if err != nil && turn.RemoteSessionID != "" && isSessionNotFoundError(err) && !req.StrictSession {
+	if err != nil && turn.RemoteSessionID != "" && isSessionNotFoundError(err) && !req.StrictSession && req.CredentialEnv == "" {
 		turn.RemoteSessionID = ""
 		result, err = client.ExecuteTurn(ctx, turn)
 	}

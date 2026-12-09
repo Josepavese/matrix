@@ -170,9 +170,11 @@ func normalizeRunCredential(w http.ResponseWriter, req *runRequest) bool {
 		return false
 	}
 	req.CredentialRef.Env, req.CredentialRef.Path = env, path
-	if req.SessionPolicy != "new_ephemeral_delete_after_run" {
-		http.Error(w, "Bad Request: credential_ref requires session_policy=new_ephemeral_delete_after_run: the reference is bound to one ephemeral run and its one-shot process", http.StatusBadRequest)
-		return false
-	}
+	// The reference is bound to one run and its one-shot process on every
+	// session policy. An ephemeral run deletes its session with it; a durable
+	// run resumes the caller's persisted session and still tears the process
+	// down and retires the reference after the run. The turn is strict either
+	// way: if the session cannot be resumed, the run fails instead of
+	// silently starting a different one.
 	return true
 }
