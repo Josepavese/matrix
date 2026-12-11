@@ -53,6 +53,16 @@ func regularFileMount(source string) (string, error) {
 	return resolved, nil
 }
 
+// usernsMode names the qualified rootless shape: the launch UID maps to
+// itself, so the host listener observes the connecting worker's own UID on
+// an approved Unix socket. Every other engine keeps its own namespace policy.
+func usernsMode(profile engineProfile) string {
+	if profile.keepIDUserNamespace() {
+		return "keep-id"
+	}
+	return "host"
+}
+
 // appendRuntimeMounts projects the Matrix-owned runtime paths at their own
 // absolute paths, read-only and path-scoped: the peer and its tool servers
 // reach exactly where their environment points, and no directory is exposed.
@@ -106,12 +116,16 @@ func mountArgument(source, target string, readOnly bool) string {
 	return strings.TrimSuffix(buffer.String(), "\n")
 }
 
-type boundaryPaths struct{ name, image, workspace, state string }
+type boundaryPaths struct {
+	name, image, workspace, state string
+	profile                       engineProfile
+}
 
 func createArguments(launch Launch, paths boundaryPaths) ([]string, []string, error) {
 	name, image, workspace, state := paths.name, paths.image, paths.workspace, paths.state
 	policy := launch.Policy
 	args := []string{"create", "--name", name, "--pull", "never", "--interactive", "--init", "--read-only", "--log-driver", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--network", policy.Network, "--user", policy.User,
+		"--userns", usernsMode(paths.profile),
 		"--memory", strconv.FormatUint(policy.MemoryBytes, 10), "--memory-swap", strconv.FormatUint(policy.MemoryBytes, 10), "--cpus", strconv.FormatUint(uint64(policy.CPUs), 10), "--pids-limit", strconv.FormatUint(uint64(policy.Pids), 10),
 		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only"), "--mount", mountArgument(state, "/home/matrix", false),
 		"--workdir", GuestWorkspace, "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m", "--env", "HOME=/home/matrix"}

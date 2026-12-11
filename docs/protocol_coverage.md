@@ -414,6 +414,17 @@ exactly where their environment points, no directory is exposed, and the
 run's end removes both the container and the file. A launch whose approved
 file is absent refuses. The local operator-approved transport is unchanged.
 
+Qualified rootless engine profile: **supported**. One rootless Podman
+profile is qualified for sandboxed runs: the launch UID maps to itself
+(\`userns=keep-id\`), so the host listener observes the connecting worker's own
+UID on an approved Unix socket, exactly as on the host. The enforced boundary
+is proved from the kernel's own record - the cgroup v2 controller files of the
+container's init process - and never from a compatibility API response: when
+the four limits, the identity, the mounts or the engine provenance cannot be
+verified, the launch is refused. A run without the binding still gets no
+socket. Other engines keep their own namespace policy and the same kernel
+evidence gate.
+
 Approved Unix socket for sandboxed MCP bindings: **supported**. A named,
 operator-approved MCP binding may declare one specific host Unix stream
 socket; a sandboxed run of that binding projects it at its own path for the

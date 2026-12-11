@@ -70,11 +70,20 @@ func Start(ctx context.Context, launch Launch) (*Transport, error) {
 	if err != nil {
 		return nil, err
 	}
+	limits := make(chan error, 1)
+	go func() { limits <- verifyEnforcedLimits(ctx, owner.engine, owner.name, launch.Policy) }()
 	stream, err := zedacp.NewStdioTransportWith(ctx, owner.engine, zedacp.StdioSpawnSpec{Env: childenv.Environment()}, "start", "--attach", "--interactive", owner.name)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("container sandbox attachment failed"), owner.Close())
 	}
 	owner.AgentTransport = stream
+	// The kernel's own record of the enforced limits is the proof; a
+	// compatibility API response never is. The watcher starts with the
+	// container, so the running boundary is observed, and the peer is refused
+	// before it reads when the record cannot be verified.
+	if err := <-limits; err != nil {
+		return nil, errors.Join(err, owner.Close())
+	}
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -105,8 +114,12 @@ func prepare(ctx context.Context, launch Launch) (*Transport, error) {
 	if err != nil {
 		return nil, err
 	}
+	profile, err := inspectEngineProfile(ctx, engine)
+	if err != nil {
+		return nil, err
+	}
 	name := "matrix-sandbox-" + strings.ToLower(rand.Text())
-	args, env, err := createArguments(launch, boundaryPaths{name, image, workspace, state})
+	args, env, err := createArguments(launch, boundaryPaths{name, image, workspace, state, profile})
 	if err != nil {
 		return nil, err
 	}

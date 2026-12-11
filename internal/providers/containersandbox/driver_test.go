@@ -17,7 +17,7 @@ func testPolicy(engine, state string) middleware.ContainerSandbox {
 
 func TestArgumentsKeepSecretsOutOfArgvAndDisableHostAuthority(t *testing.T) {
 	launch := Launch{Policy: testPolicy("docker", "/state"), Command: "/bin/agent", Env: []string{"PROVIDER_TOKEN=PRIVATE_SENTINEL"}}
-	args, env, err := createArguments(launch, boundaryPaths{"matrix-test", "sha256:cached", "/work space", "/state"})
+	args, env, err := createArguments(launch, boundaryPaths{"matrix-test", "sha256:cached", "/work space", "/state", engineProfile{}})
 	if err != nil {
 		t.Fatal(err)
 	}

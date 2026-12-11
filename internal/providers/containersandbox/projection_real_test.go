@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestSmokeRealRuntimeFileMountIsReadableInTheGuest(t *testing.T) {
 	command := "/bin/sh"
 	transport, err := Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "projection-proof",
-		Command: command, Args: []string{"-c", "cat " + authority + " > /home/matrix/proof 2>/dev/null || printf DENIED > /home/matrix/proof"},
+		Command: command, Args: []string{"-c", "(cat " + authority + " > /home/matrix/proof 2>/dev/null || printf DENIED > /home/matrix/proof); sleep 2"},
 		FileMounts: []string{authority},
 	})
 	if err != nil {
@@ -73,7 +74,7 @@ func TestSmokeRealRuntimeFileMountIsReadableInTheGuest(t *testing.T) {
 	workspace, state = t.TempDir(), t.TempDir()
 	if _, err := Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "projection-proof",
-		Command: command, Args: []string{"-c", "true"},
+		Command: command, Args: []string{"-c", "sleep 2"},
 		FileMounts: []string{authority},
 	}); err == nil {
 		t.Fatal("a launch whose association is absent must refuse")
@@ -92,7 +93,7 @@ func TestSmokeRealGuestEvidenceBindsTheStoreGeneration(t *testing.T) {
 	// The approved identity of a file the image really carries.
 	probe, err := Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "evidence-probe",
-		Command: "/bin/sh", Args: []string{"-c", "true"},
+		Command: "/bin/sh", Args: []string{"-c", "sleep 2"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +110,7 @@ func TestSmokeRealGuestEvidenceBindsTheStoreGeneration(t *testing.T) {
 		workspace, state := t.TempDir(), t.TempDir()
 		transport, err := Start(context.Background(), Launch{
 			Policy: testPolicy(engine, state), Workspace: workspace, Identity: "evidence-proof",
-			Command: "/bin/sh", Args: []string{"-c", "true"},
+			Command: "/bin/sh", Args: []string{"-c", "sleep 2"},
 			GuestFileEvidence: evidence,
 		})
 		if err != nil {
@@ -129,5 +130,48 @@ func TestSmokeRealGuestEvidenceBindsTheStoreGeneration(t *testing.T) {
 	// Absent evidence refuses too - the guest carries no approved file.
 	if err := start([]GuestFileEvidence{{Path: "/etc/matrix-not-present", SHA256: approved}}); err == nil {
 		t.Fatal("absent guest evidence must refuse")
+	}
+}
+
+// TestSmokeRealEnforcedLimitsComeFromTheKernel is issue #50's acceptance: the
+// same user and fixture on cgroup v2 observe all four limits in the kernel's
+// own record - a compatibility API response is never the proof.
+func TestSmokeRealEnforcedLimitsComeFromTheKernel(t *testing.T) {
+	engine := os.Getenv("MATRIX_REAL_CONTAINER_ENGINE")
+	if engine == "" {
+		t.Skip("set MATRIX_REAL_CONTAINER_ENGINE for a real enforced limits proof")
+	}
+	workspace, state := t.TempDir(), t.TempDir()
+	transport, err := Start(context.Background(), Launch{
+		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "limits-proof",
+		Command: "/bin/sh", Args: []string{"-c", "sleep 20"},
+	})
+	if err != nil {
+		t.Fatalf("the requested boundary must start: %v", err)
+	}
+	defer transport.Close()
+
+	pidOutput, err := engineCommand(context.Background(), transport.engine, childenv.Environment(), "inspect", "--format", "{{.State.Pid}}", transport.name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group, err := cgroupV2Path(strings.TrimSpace(string(pidOutput)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"memory.max":      "67108864",
+		"memory.swap.max": "0",
+		"cpu.max":         "100000 100000",
+		"pids.max":        "32",
+	}
+	for file, expected := range want {
+		raw, err := os.ReadFile(filepath.Join(group, file))
+		if err != nil {
+			t.Fatalf("the kernel must record the enforced limits: %v", err)
+		}
+		if got := strings.TrimSpace(string(raw)); got != expected {
+			t.Fatalf("the kernel records %s=%q, want %q", file, got, expected)
+		}
 	}
 }

@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Josepavese/matrix/internal/logic/childenv"
 	"github.com/Josepavese/matrix/internal/middleware"
@@ -19,7 +23,7 @@ func inspectLocalImage(ctx context.Context, engine, image string) (string, error
 	if !strings.HasPrefix(address, "unix://") && !strings.HasPrefix(address, "npipe://") {
 		return "", fmt.Errorf("sandbox requires a local engine endpoint")
 	}
-	if err := verifyEngineLimits(ctx, engine); err != nil {
+	if _, err := inspectEngineProfile(ctx, engine); err != nil {
 		return "", err
 	}
 	output, err := engineCommand(ctx, engine, childenv.Environment(), "image", "inspect", "--format", "{{json .}}", image)
@@ -38,6 +42,75 @@ func inspectLocalImage(ctx context.Context, engine, image string) (string, error
 		return "", fmt.Errorf("sandbox image declares uncontrolled persistent volumes")
 	}
 	return info.ID, nil
+}
+
+// verifyEnforcedLimits reads the kernel's own record of what the container
+// may use - the cgroup v2 controller files of the container's init process -
+// and compares it with the requested boundary. A compatibility API response
+// is never the proof: when the kernel records cannot be read or disagree,
+// the launch is refused.
+// runningInitPID watches for the container's init process while it runs: the
+// kernel's record exists only in that window.
+func runningInitPID(ctx context.Context, engine, name string) string {
+	for attempt := 0; attempt < 600; attempt++ {
+		pidOutput, err := engineCommand(ctx, engine, childenv.Environment(), "inspect", "--format", "{{.State.Pid}}", name)
+		if err != nil {
+			return ""
+		}
+		if pid := strings.TrimSpace(string(pidOutput)); pid != "" && pid != "0" {
+			return pid
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return ""
+}
+
+// verifyEnforcedLimits runs once the container is up: the kernel's record
+// exists only while the container runs, and the peer must never see a first
+// byte of output from an unverified boundary.
+func verifyEnforcedLimits(ctx context.Context, engine, name string, policy middleware.ContainerSandbox) error {
+	pid := runningInitPID(ctx, engine, name)
+	if pid == "" {
+		return fmt.Errorf("sandbox enforced limits cannot be verified")
+	}
+	group, err := cgroupV2Path(pid)
+	if err != nil {
+		return err
+	}
+	limits := map[string]string{
+		"memory.max":      strconv.FormatUint(policy.MemoryBytes, 10),
+		"memory.swap.max": "0",
+		"cpu.max":         strconv.FormatUint(uint64(policy.CPUs)*100000, 10) + " 100000",
+		"pids.max":        strconv.FormatUint(uint64(policy.Pids), 10),
+	}
+	for file, want := range limits {
+		raw, err := os.ReadFile(filepath.Join(group, file))
+		if err != nil {
+			return fmt.Errorf("sandbox enforced limits cannot be verified")
+		}
+		if got := strings.TrimSpace(string(raw)); got != want {
+			return fmt.Errorf("sandbox enforced %s limit was not applied", file)
+		}
+	}
+	return nil
+}
+
+// cgroupV2Path resolves the container init process's control group in the
+// host hierarchy.
+func cgroupV2Path(pid string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join("/proc", pid, "cgroup"))
+	if err != nil {
+		return "", fmt.Errorf("sandbox enforced limits cannot be verified")
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if rest, ok := strings.CutPrefix(line, "0::"); ok {
+			group := filepath.Join("/sys/fs/cgroup", strings.TrimPrefix(rest, "/"))
+			if info, err := os.Stat(group); err == nil && info.IsDir() {
+				return group, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("sandbox enforced limits cannot be verified")
 }
 
 func verifyBoundary(ctx context.Context, engine, name string, launch Launch) error {
@@ -69,6 +142,7 @@ func verifyBoundary(ctx context.Context, engine, name string, launch Launch) err
 	if !contains(cfg.CapDrop, "ALL") || !contains(cfg.SecurityOpt, "no-new-privileges:true") {
 		return fmt.Errorf("sandbox privilege boundary was not applied")
 	}
+
 	return verifyMountBoundary(ctx, engine, name, launch)
 }
 

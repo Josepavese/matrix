@@ -40,7 +40,7 @@ func TestSmokeRealRetirementRemovesOwnedStoppedContainers(t *testing.T) {
 			Workspace: workspace,
 			Identity:  identity,
 			Command:   "/bin/sh",
-			Args:      []string{"-c", "printf done"},
+			Args:      []string{"-c", "printf done; sleep 2"},
 		})
 		if err != nil {
 			t.Fatal(err)

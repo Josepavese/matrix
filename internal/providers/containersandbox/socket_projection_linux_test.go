@@ -64,7 +64,7 @@ func TestSmokeRealApprovedSocketIsReachableWithPeerCredentials(t *testing.T) {
 	workspace, state := t.TempDir(), t.TempDir()
 	transport, err := Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "socket-proof",
-		Command: connector, Args: []string{"__unix_connect__", socketPath},
+		Command: "/bin/sh", Args: []string{"-c", connector + " __unix_connect__ " + socketPath + "; sleep 2"},
 		FileMounts: []string{connector}, SocketMounts: []string{socketPath},
 	})
 	if err != nil {
@@ -89,7 +89,7 @@ func TestSmokeRealApprovedSocketIsReachableWithPeerCredentials(t *testing.T) {
 	identity, command := "socket-proof", "/bin/sh"
 	transport, err = Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: identity,
-		Command: command, Args: []string{"-c", "test -S " + socketPath + " && printf PRESENT > /home/matrix/verdict || printf ABSENT > /home/matrix/verdict"},
+		Command: command, Args: []string{"-c", "(test -S " + socketPath + " && printf PRESENT > /home/matrix/verdict || printf ABSENT > /home/matrix/verdict); sleep 2"},
 	})
 	if err != nil {
 		t.Fatal(err)
