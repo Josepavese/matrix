@@ -32,8 +32,9 @@ func (f *acpConversationFactory) NewClient(ctx context.Context, endpoint middlew
 		Sandbox:      endpoint.Sandbox,
 		Identity:     deps.AgentID,
 
-		RuntimeFileMounts: endpoint.RuntimeFileMounts,
-		GuestFileIdentity: endpoint.GuestFileIdentity,
+		RuntimeFileMounts:   endpoint.RuntimeFileMounts,
+		RuntimeSocketMounts: endpoint.RuntimeSocketMounts,
+		GuestFileIdentity:   endpoint.GuestFileIdentity,
 	})
 	if err != nil {
 		return nil, err

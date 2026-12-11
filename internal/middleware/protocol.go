@@ -41,6 +41,10 @@ type ProtocolEndpoint struct {
 	// and the run credential reach the peer and its tool servers exactly where
 	// their environment points.
 	RuntimeFileMounts []string
+	// RuntimeSocketMounts are the approved Unix stream sockets a sandboxed
+	// worker may reach for the run, projected at their own path. Peer
+	// credentials are preserved by the kernel bind.
+	RuntimeSocketMounts []string
 	// GuestFileIdentity binds a sandboxed worker to the selected store
 	// generation before the run: each named guest file must hash to the
 	// approved value or the launch is refused.

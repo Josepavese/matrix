@@ -53,6 +53,47 @@ func regularFileMount(source string) (string, error) {
 	return resolved, nil
 }
 
+// appendRuntimeMounts projects the Matrix-owned runtime paths at their own
+// absolute paths, read-only and path-scoped: the peer and its tool servers
+// reach exactly where their environment points, and no directory is exposed.
+// An approved Unix socket is projected the same way: the kernel bind keeps
+// the listener's peer credentials.
+func appendRuntimeMounts(args []string, launch Launch) ([]string, error) {
+	for _, source := range launch.FileMounts {
+		mounted, err := regularFileMount(source)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+	}
+	for _, source := range launch.SocketMounts {
+		mounted, err := socketMount(source)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+	}
+	return args, nil
+}
+
+// socketMount admits one approved Unix stream socket: an existing socket
+// file, never a directory, device or regular file. A missing or non-socket
+// path refuses the launch instead of starting open.
+func socketMount(source string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		return "", fmt.Errorf("sandbox runtime socket mount: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("sandbox runtime socket mount: %w", err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return "", fmt.Errorf("sandbox runtime socket mount requires a socket: %s", filepath.Base(source))
+	}
+	return resolved, nil
+}
+
 func mountArgument(source, target string, readOnly bool) string {
 	fields := []string{"type=bind", "src=" + source, "dst=" + target, "bind-recursive=disabled"}
 	if readOnly {
@@ -74,15 +115,9 @@ func createArguments(launch Launch, paths boundaryPaths) ([]string, []string, er
 		"--memory", strconv.FormatUint(policy.MemoryBytes, 10), "--memory-swap", strconv.FormatUint(policy.MemoryBytes, 10), "--cpus", strconv.FormatUint(uint64(policy.CPUs), 10), "--pids-limit", strconv.FormatUint(uint64(policy.Pids), 10),
 		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only"), "--mount", mountArgument(state, "/home/matrix", false),
 		"--workdir", GuestWorkspace, "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m", "--env", "HOME=/home/matrix"}
-	// Matrix-owned runtime files are projected at the same absolute path,
-	// read-only and file-scoped: the peer and its tool servers read exactly
-	// where their environment points, and no directory is exposed.
-	for _, source := range launch.FileMounts {
-		mounted, err := regularFileMount(source)
-		if err != nil {
-			return nil, nil, err
-		}
-		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+	args, err := appendRuntimeMounts(args, launch)
+	if err != nil {
+		return nil, nil, err
 	}
 	env := childenv.Environment()
 	seen := map[string]bool{"HOME": true}

@@ -29,7 +29,7 @@ func verifyMountBoundary(ctx context.Context, engine, name string, launch Launch
 	if container.Config.User != policy.User || container.HostConfig.LogConfig.Type != "none" {
 		return fmt.Errorf("sandbox user/log retention was not applied")
 	}
-	declared, err := declaredMountDestinations(launch.FileMounts)
+	declared, err := declaredMountDestinations(launch.FileMounts, launch.SocketMounts)
 	if err != nil {
 		return err
 	}
@@ -53,10 +53,20 @@ func verifyMountBoundary(ctx context.Context, engine, name string, launch Launch
 
 // declaredMountDestinations is the declared set: the workspace boundary pair
 // plus the explicitly named runtime files, each at its own absolute path.
-func declaredMountDestinations(fileMounts []string) (map[string]bool, error) {
+func declaredMountDestinations(fileMounts, socketMounts []string) (map[string]bool, error) {
 	declared := map[string]bool{GuestWorkspace: true, "/home/matrix": true}
 	for _, source := range fileMounts {
 		resolved, err := regularFileMount(source)
+		if err != nil {
+			return nil, err
+		}
+		if declared[resolved] {
+			return nil, fmt.Errorf("sandbox mount destinations overlap")
+		}
+		declared[resolved] = true
+	}
+	for _, source := range socketMounts {
+		resolved, err := socketMount(source)
 		if err != nil {
 			return nil, err
 		}

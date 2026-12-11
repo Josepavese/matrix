@@ -17,6 +17,7 @@ import (
 // not validate mounts nothing instead of mounting something half-understood.
 
 var mcpBindingFields = map[string]bool{
+	"socket":  true,
 	"command": true, "args": true, "url": true, "type": true, "env": true,
 }
 
@@ -70,6 +71,8 @@ func applyMCPBindingField(draft *runconfig.MCPBinding, field, value string) bool
 		draft.Command = value
 	case "url":
 		draft.URL = value
+	case "socket":
+		draft.Socket = value
 	case "type":
 		draft.Type = value
 	case "args":
@@ -107,7 +110,7 @@ func validateMCPBindingSetting(key, value string) error {
 		return err
 	}
 	if !mcpBindingFields[field] {
-		return fmt.Errorf("mcp_binding field must be one of command, args, url, type or env")
+		return fmt.Errorf("mcp_binding field must be one of command, args, url, type, env or socket")
 	}
 	switch field {
 	case "args":

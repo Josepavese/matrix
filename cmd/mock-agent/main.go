@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -38,6 +39,9 @@ func main() {
 	// program, with --terminal-login appended to the peer's own arguments.
 	if terminalLoginRequested(os.Args[1:]) {
 		os.Exit(runTerminalLogin())
+	}
+	if socket := unixConnectRequested(os.Args[1:]); socket != "" {
+		os.Exit(runUnixConnect(socket))
 	}
 	if pidFile := os.Getenv("MATRIX_MOCK_PID_FILE"); pidFile != "" {
 		if file, err := os.OpenFile(pidFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
@@ -158,6 +162,39 @@ func postTerminalFixture(sessionID string, prompt []promptPart) bool {
 		return true
 	}
 	return false
+}
+
+// unixConnectRequested reports the socket path when this run is the Unix
+// socket connector fixture: the peer connects to an approved host socket and
+// the listener observes the worker's own peer credentials.
+func unixConnectRequested(args []string) string {
+	if len(args) == 2 && args[0] == "__unix_connect__" {
+		return args[1]
+	}
+	return ""
+}
+
+// runUnixConnect connects to the approved Unix stream socket, sends one line
+// and prints the answer. The output is what the listener replied.
+func runUnixConnect(socket string) int {
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		fmt.Println("CONNECT_FAILED")
+		return 1
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("WORKER_HELLO\n")); err != nil {
+		fmt.Println("WRITE_FAILED")
+		return 1
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	reply, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		fmt.Println("READ_FAILED")
+		return 1
+	}
+	fmt.Print(reply)
+	return 0
 }
 
 // writeMessageChunk is one agent message chunk under a named message id.

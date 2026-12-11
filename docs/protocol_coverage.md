@@ -414,6 +414,15 @@ exactly where their environment points, no directory is exposed, and the
 run's end removes both the container and the file. A launch whose approved
 file is absent refuses. The local operator-approved transport is unchanged.
 
+Approved Unix socket for sandboxed MCP bindings: **supported**. A named,
+operator-approved MCP binding may declare one specific host Unix stream
+socket; a sandboxed run of that binding projects it at its own path for the
+run. The kernel bind preserves peer credentials: the listener verifies the
+connecting worker with SO_PEERCRED exactly as on the host. A run without that
+binding gets no socket, and a missing or non-socket path refuses the launch.
+Regular runtime files and workspace permissions keep their existing rules,
+and the broker continues to authorize each call.
+
 Guest store-generation binding: **supported**. A frozen install's read-only
 inventory is the approved evidence; a sandboxed worker is bound to it before
 the run by hashing the guest executable and comparing it to the recorded

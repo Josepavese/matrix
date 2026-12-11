@@ -35,6 +35,11 @@ type Launch struct {
 	// and the run credential reach the peer and its tool servers exactly where
 	// their environment says they are, without exposing any directory.
 	FileMounts []string
+	// SocketMounts are the approved Unix stream sockets projected at their
+	// own absolute path for the run: the listener on the host sees the
+	// connecting worker's peer credentials. A missing or non-socket path
+	// refuses the launch.
+	SocketMounts []string
 	// GuestFileEvidence binds the guest to the selected store generation
 	// before the run: each named guest file must hash to the approved value,
 	// or the container is refused. Absent evidence is a refusal, not a pass.

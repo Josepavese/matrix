@@ -410,6 +410,11 @@ func (r *Router) createClient(ctx context.Context, agentID string, launch client
 			endpoint.RuntimeFileMounts = append(endpoint.RuntimeFileMounts, strings.TrimSpace(path))
 		}
 	}
+	// A named binding may reach one approved Unix socket for the run - and a
+	// run without that binding gets no socket.
+	if binding, ok := r.mcpBindings[launch.mcpBinding]; ok && strings.TrimSpace(binding.Socket) != "" {
+		endpoint.RuntimeSocketMounts = append(endpoint.RuntimeSocketMounts, strings.TrimSpace(binding.Socket))
+	}
 	// The address is where the provider lives, and this line is written whether or
 	// not anyone reads it: it goes through the redaction policy, which withholds
 	// it unless the operator opted in. The command stays: it is the local program

@@ -178,3 +178,17 @@ func TestRunContextCarriesTheValidatedCallerRef(t *testing.T) {
 		t.Fatalf("the protected association must carry the reference: %s", encoded)
 	}
 }
+
+func TestNormalizeMCPBindingSocketRules(t *testing.T) {
+	approved, err := NormalizeMCPBinding(MCPBinding{Name: "tools", Command: "/bin/tools", Socket: " /run/matrix/tools.sock "})
+	if err != nil || approved.Socket != "/run/matrix/tools.sock" {
+		t.Fatalf("an absolute socket path is admitted and trimmed: %+v %v", approved, err)
+	}
+	if _, err := NormalizeMCPBinding(MCPBinding{Name: "tools", Command: "/bin/tools", Socket: "run/tools.sock"}); err == nil {
+		t.Fatal("a relative socket path must be refused")
+	}
+	plain, err := NormalizeMCPBinding(MCPBinding{Name: "tools", Command: "/bin/tools"})
+	if err != nil || plain.Socket != "" {
+		t.Fatalf("a binding without a socket keeps its rules: %+v %v", plain, err)
+	}
+}

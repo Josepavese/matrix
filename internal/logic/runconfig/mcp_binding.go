@@ -59,6 +59,10 @@ type MCPBinding struct {
 	Args    []string
 	Env     [][2]string
 	URL     string
+	// Socket is the one host Unix stream socket a sandboxed run of this
+	// binding may reach, projected at its own path for the run. Peer
+	// credentials are preserved: the listener sees the connecting worker.
+	Socket string
 }
 
 // NormalizeMCPBinding validates one operator-configured binding definition.
@@ -78,6 +82,10 @@ func NormalizeMCPBinding(binding MCPBinding) (MCPBinding, error) {
 	}
 	if err := validateMCPBindingEnvironment(name, binding.Env); err != nil {
 		return MCPBinding{}, err
+	}
+	binding.Socket = strings.TrimSpace(binding.Socket)
+	if binding.Socket != "" && !filepath.IsAbs(binding.Socket) {
+		return MCPBinding{}, fmt.Errorf("mcp_binding %s socket must be an absolute path", name)
 	}
 	for _, arg := range binding.Args {
 		if strings.ContainsRune(arg, 0) {
