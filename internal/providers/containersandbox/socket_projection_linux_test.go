@@ -54,15 +54,7 @@ func TestSmokeRealApprovedSocketIsReachableWithPeerCredentials(t *testing.T) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		raw, err := conn.(*net.UnixConn).SyscallConn()
-		uid := -1
-		if err == nil {
-			_ = raw.Control(func(fd uintptr) {
-				if cred, err := syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED); err == nil {
-					uid = int(cred.Uid)
-				}
-			})
-		}
+		uid := peerUID(conn)
 		buffer := make([]byte, 32)
 		n, _ := conn.Read(buffer)
 		_, _ = conn.Write([]byte("SOCKET_REPLY\n"))
@@ -139,4 +131,26 @@ func TestSmokeRealApprovedSocketIsReachableWithPeerCredentials(t *testing.T) {
 	}); err == nil {
 		t.Fatal("a non-socket path must refuse the launch")
 	}
+}
+
+// peerUID reads the connecting worker's credentials from the accepted socket,
+// exactly as the listener's own SO_PEERCRED check does on the host.
+func peerUID(conn net.Conn) int {
+	unixConn, ok := conn.(*net.UnixConn)
+	if !ok {
+		return -1
+	}
+	raw, err := unixConn.SyscallConn()
+	if err != nil {
+		return -1
+	}
+	uid := -1
+	_ = raw.Control(func(fd uintptr) {
+		cred, err := syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+		if err != nil {
+			return
+		}
+		uid = int(cred.Uid)
+	})
+	return uid
 }
