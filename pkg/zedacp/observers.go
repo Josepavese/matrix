@@ -207,22 +207,6 @@ func copyObserverTargets(out, registered, targets map[uint64]SessionObserver) {
 // anything that flush produced or that arrived meanwhile. Without the second
 // drain an update emitted while the observer was catching up would be queued
 // after the caller unregisters it and would be lost.
-// responseTerminalMarker is an optional observer capability: the client marks
-// the moment the version 1 terminal response was decoded, so the observer can
-// tell this turn's messages from a separate round that starts after it. The
-// authoritative boundary is the enqueue stamp on each notification; this only
-// lets an observer settle its own terminal semantics early.
-type responseTerminalMarker interface {
-	MarkResponseTerminal()
-}
-
-// markResponseTerminal signals the boundary to an observer that wants it.
-func markResponseTerminal(observer SessionObserver) {
-	if marker, ok := observer.(responseTerminalMarker); ok && marker != nil {
-		marker.MarkResponseTerminal()
-	}
-}
-
 // postTerminalState tracks, per session, that the turn's terminal was explicit
 // on the wire. Updates enqueued before it belong to the turn; updates enqueued
 // after it belong to whatever round comes next.
