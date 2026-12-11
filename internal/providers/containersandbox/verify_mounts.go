@@ -9,7 +9,8 @@ import (
 	"github.com/Josepavese/matrix/internal/middleware"
 )
 
-func verifyMountBoundary(ctx context.Context, engine, name string, policy middleware.ContainerSandbox) error {
+func verifyMountBoundary(ctx context.Context, engine, name string, launch Launch) error {
+	policy := launch.Policy
 	output, err := engineCommand(ctx, engine, childenv.Environment(), "inspect", "--format", "{{json .}}", name)
 	if err != nil {
 		return err
@@ -28,20 +29,52 @@ func verifyMountBoundary(ctx context.Context, engine, name string, policy middle
 	if container.Config.User != policy.User || container.HostConfig.LogConfig.Type != "none" {
 		return fmt.Errorf("sandbox user/log retention was not applied")
 	}
-	if len(container.Mounts) != 2 {
+	declared, err := declaredMountDestinations(launch.FileMounts)
+	if err != nil {
+		return err
+	}
+	if len(container.Mounts) != len(declared) {
 		return fmt.Errorf("sandbox contains undeclared persistent mounts")
 	}
 	seen := map[string]bool{}
 	for _, mount := range container.Mounts {
 		if err := verifyMountDestination(mount.Type, mount.Destination, mount.RW, policy); err != nil {
-			return err
+			if !declaredRuntimeFile(mount, declared) {
+				return err
+			}
 		}
 		seen[mount.Destination] = true
 	}
-	if len(seen) != 2 {
+	if len(seen) != len(declared) {
 		return fmt.Errorf("sandbox mount destinations overlap")
 	}
 	return nil
+}
+
+// declaredMountDestinations is the declared set: the workspace boundary pair
+// plus the explicitly named runtime files, each at its own absolute path.
+func declaredMountDestinations(fileMounts []string) (map[string]bool, error) {
+	declared := map[string]bool{GuestWorkspace: true, "/home/matrix": true}
+	for _, source := range fileMounts {
+		resolved, err := regularFileMount(source)
+		if err != nil {
+			return nil, err
+		}
+		if declared[resolved] {
+			return nil, fmt.Errorf("sandbox mount destinations overlap")
+		}
+		declared[resolved] = true
+	}
+	return declared, nil
+}
+
+// declaredRuntimeFile reports whether a mount is an admitted runtime file
+// projection: its own read-only bind at its own declared path.
+func declaredRuntimeFile(mount struct {
+	Type, Destination string
+	RW                bool
+}, declared map[string]bool) bool {
+	return declared[mount.Destination] && mount.Type == "bind" && !mount.RW
 }
 
 func verifyMountDestination(kind, destination string, writable bool, policy middleware.ContainerSandbox) error {

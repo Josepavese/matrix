@@ -26,6 +26,10 @@ type transportSpec struct {
 	Cwd      string
 	Sandbox  *middleware.SandboxPolicy
 	Identity string
+	// RuntimeFileMounts and GuestFileIdentity carry the per-launch projection
+	// and evidence of Matrix-owned runtime files into a sandboxed worker.
+	RuntimeFileMounts []string
+	GuestFileIdentity []middleware.GuestFileIdentity
 }
 
 func createTransport(ctx context.Context, spec transportSpec) (middleware.AgentTransport, error) {
@@ -41,7 +45,11 @@ func createTransport(ctx context.Context, spec transportSpec) (middleware.AgentT
 			return nil, err
 		}
 		if spec.Sandbox != nil && spec.Sandbox.Container != nil {
-			return containersandbox.Start(ctx, containersandbox.Launch{Policy: *spec.Sandbox.Container, Workspace: spec.Cwd, Command: spec.Command, Args: spec.Args, Env: spec.Env, Identity: spec.Identity})
+			evidence := make([]containersandbox.GuestFileEvidence, 0, len(spec.GuestFileIdentity))
+			for _, identity := range spec.GuestFileIdentity {
+				evidence = append(evidence, containersandbox.GuestFileEvidence{Path: identity.Path, SHA256: identity.SHA256})
+			}
+			return containersandbox.Start(ctx, containersandbox.Launch{Policy: *spec.Sandbox.Container, Workspace: spec.Cwd, Command: spec.Command, Args: spec.Args, Env: spec.Env, Identity: spec.Identity, FileMounts: spec.RuntimeFileMounts, GuestFileEvidence: evidence})
 		}
 		command, args := agentlaunch.PrepareStdio(spec.Command, spec.Args, spec.EnvIsolation)
 		return zedacp.NewStdioTransportWith(ctx, command, zedacp.StdioSpawnSpec{Dir: spec.Cwd, Env: spec.Env}, args...)

@@ -40,7 +40,8 @@ func inspectLocalImage(ctx context.Context, engine, image string) (string, error
 	return info.ID, nil
 }
 
-func verifyBoundary(ctx context.Context, engine, name string, policy middleware.ContainerSandbox) error {
+func verifyBoundary(ctx context.Context, engine, name string, launch Launch) error {
+	policy := launch.Policy
 	output, err := engineCommand(ctx, engine, childenv.Environment(), "inspect", "--format", "{{json .HostConfig}}", name)
 	if err != nil {
 		return err
@@ -68,7 +69,7 @@ func verifyBoundary(ctx context.Context, engine, name string, policy middleware.
 	if !contains(cfg.CapDrop, "ALL") || !contains(cfg.SecurityOpt, "no-new-privileges:true") {
 		return fmt.Errorf("sandbox privilege boundary was not applied")
 	}
-	return verifyMountBoundary(ctx, engine, name, policy)
+	return verifyMountBoundary(ctx, engine, name, launch)
 }
 
 func contains(values []string, desired string) bool {

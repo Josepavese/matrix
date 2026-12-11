@@ -23,6 +23,13 @@ type SandboxPolicy struct {
 	RunCredentials bool `json:"run_credentials,omitempty"`
 }
 
+// GuestFileIdentity is one approved guest file identity: the evidence that a
+// sandboxed worker carries the selected store generation.
+type GuestFileIdentity struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
 // AdmitsMCPBinding reports whether this boundary explicitly admits the named
 // operator-approved binding.
 func (p *SandboxPolicy) AdmitsMCPBinding(name string) bool {

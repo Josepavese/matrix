@@ -62,6 +62,9 @@ type clientLaunch struct {
 	credential runCredential
 	mcpBinding string
 	launchArgs []string
+	// runContextPath is the run association the mounted tool server reads. It
+	// is stable per binding and workspace, so it does not fragment the key.
+	runContextPath string
 }
 
 // credentialClientCacheKey gives every distinct reference its own client, so

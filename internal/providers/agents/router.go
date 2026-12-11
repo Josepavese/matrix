@@ -359,10 +359,11 @@ func (r *Router) bindRunCredential(endpoint middleware.ProtocolEndpoint, credent
 // Route finds the matching Agent Endpoint, connects a JSON-RPC struct, and executes the Prompt.
 func (r *Router) Route(ctx context.Context, req middleware.RouteRequest) (string, string, []middleware.ToolCall, middleware.ConversationMetadata, error) {
 	launch := clientLaunch{
-		cwd:        r.effectiveCwd(req.WorkspacePath),
-		credential: runCredential{env: req.CredentialEnv, path: req.CredentialPath},
-		mcpBinding: req.MCPBinding,
-		launchArgs: req.AgentLaunchArgs,
+		cwd:            r.effectiveCwd(req.WorkspacePath),
+		credential:     runCredential{env: req.CredentialEnv, path: req.CredentialPath},
+		mcpBinding:     req.MCPBinding,
+		launchArgs:     req.AgentLaunchArgs,
+		runContextPath: req.MCPRunContextPath,
 	}
 	key := credentialClientCacheKey(req.AgentID, launch)
 	client, release, err := r.acquireRouteClient(ctx, req.AgentID, launch)
@@ -400,6 +401,14 @@ func (r *Router) createClient(ctx context.Context, agentID string, launch client
 	endpoint, err = r.bindRunCredential(endpoint, launch.credential, log)
 	if err != nil {
 		return nil, "", err
+	}
+	// Matrix-owned runtime files reach a sandboxed worker projected read-only
+	// at their own absolute path: the association and the credential are read
+	// exactly where their environment points, and no directory is exposed.
+	for _, path := range []string{launch.credential.path, launch.runContextPath} {
+		if strings.TrimSpace(path) != "" {
+			endpoint.RuntimeFileMounts = append(endpoint.RuntimeFileMounts, strings.TrimSpace(path))
+		}
 	}
 	// The address is where the provider lives, and this line is written whether or
 	// not anyone reads it: it goes through the redaction policy, which withholds

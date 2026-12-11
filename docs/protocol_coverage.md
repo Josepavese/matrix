@@ -406,6 +406,20 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Sandboxed runtime file projection: **supported**. Matrix-owned runtime files -
+the per-run association a mounted tool server reads and the per-run credential
+the peer consumes - are projected read-only into a containerized worker at
+their own absolute path, file-scoped: the worker and its tool servers read
+exactly where their environment points, no directory is exposed, and the
+run's end removes both the container and the file. A launch whose approved
+file is absent refuses. The local operator-approved transport is unchanged.
+
+Guest store-generation binding: **supported**. A frozen install's read-only
+inventory is the approved evidence; a sandboxed worker is bound to it before
+the run by hashing the guest executable and comparing it to the recorded
+entry identity. Absent or mismatched evidence refuses the container: a
+prepared image either carries the selected store generation or does not run.
+
 Post-terminal separate rounds on ACP v1: **supported**. The prompt response is
 the turn's terminal: every update enqueued after it on the wire belongs to a
 separate round. A separate message (a message id the turn never carried) is

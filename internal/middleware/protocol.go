@@ -36,6 +36,15 @@ type ProtocolEndpoint struct {
 	ProtocolVersion string
 	CardURL         string
 	Sandbox         *SandboxPolicy
+	// RuntimeFileMounts are Matrix-owned runtime files projected read-only
+	// into a sandboxed worker at the same absolute path: the run association
+	// and the run credential reach the peer and its tool servers exactly where
+	// their environment points.
+	RuntimeFileMounts []string
+	// GuestFileIdentity binds a sandboxed worker to the selected store
+	// generation before the run: each named guest file must hash to the
+	// approved value or the launch is refused.
+	GuestFileIdentity []GuestFileIdentity
 }
 
 // ConversationTurn is the protocol-neutral representation of a single user turn.

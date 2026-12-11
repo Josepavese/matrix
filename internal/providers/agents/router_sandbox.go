@@ -42,15 +42,24 @@ func (r *Router) cachedLaunchMatches(key string, client middleware.ConversationC
 	if err != nil {
 		return false, err
 	}
-	first, err := json.Marshal(acp.endpoint)
+	first, err := json.Marshal(launchDeclaration(acp.endpoint))
 	if err != nil {
 		return false, fmt.Errorf("cached launch declaration invalid")
 	}
-	second, err := json.Marshal(resolved.Endpoint)
+	second, err := json.Marshal(launchDeclaration(resolved.Endpoint))
 	if err != nil {
 		return false, fmt.Errorf("current launch declaration invalid")
 	}
 	return reflect.DeepEqual(first, second), nil
+}
+
+// launchDeclaration strips the per-run projection of Matrix-owned runtime
+// files: the mounts and guest identities vary with each run and are not part
+// of what the client was declared with.
+func launchDeclaration(endpoint middleware.ProtocolEndpoint) middleware.ProtocolEndpoint {
+	endpoint.RuntimeFileMounts = nil
+	endpoint.GuestFileIdentity = nil
+	return endpoint
 }
 
 func (r *Router) lookupAnyReusableClientForAgent(agentID string) (middleware.ConversationClient, bool) {

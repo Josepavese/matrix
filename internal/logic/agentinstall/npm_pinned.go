@@ -180,6 +180,19 @@ func verificationFor(pin PinnedNPM, inventory Inventory) *agentcfg.ArtifactVerif
 	return verification
 }
 
+// ReadInventory returns the recorded evidence of an installed closure.
+func ReadInventory(root string) (Inventory, error) {
+	payload, err := os.ReadFile(filepath.Join(root, InventoryFileName))
+	if err != nil {
+		return Inventory{}, fmt.Errorf("artifact evidence absent: %w", err)
+	}
+	var recorded Inventory
+	if err := json.Unmarshal(payload, &recorded); err != nil {
+		return Inventory{}, fmt.Errorf("artifact evidence unreadable: %w", err)
+	}
+	return recorded, nil
+}
+
 // VerifyInstalledArtifact re-measures the installed closure against its
 // read-only inventory. It is the start-time refusal: a peer whose evidence is
 // absent or mismatched never launches.

@@ -5,9 +5,12 @@ package containersandbox
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +30,21 @@ type Launch struct {
 	Args      []string
 	Env       []string
 	Identity  string
+	// FileMounts are Matrix-owned runtime files projected into the guest at
+	// the same absolute path, read-only and file-scoped: the run association
+	// and the run credential reach the peer and its tool servers exactly where
+	// their environment says they are, without exposing any directory.
+	FileMounts []string
+	// GuestFileEvidence binds the guest to the selected store generation
+	// before the run: each named guest file must hash to the approved value,
+	// or the container is refused. Absent evidence is a refusal, not a pass.
+	GuestFileEvidence []GuestFileEvidence
+}
+
+// GuestFileEvidence is one approved guest file identity.
+type GuestFileEvidence struct {
+	Path   string
+	SHA256 string
 }
 
 type Transport struct {
@@ -91,11 +109,32 @@ func prepare(ctx context.Context, launch Launch) (*Transport, error) {
 	if _, err := engineCommand(ctx, engine, env, args...); err != nil {
 		return nil, errors.Join(fmt.Errorf("container sandbox creation failed: %w", err), owner.Close())
 	}
-	if err := verifyBoundary(ctx, engine, name, launch.Policy); err != nil {
+	if err := verifyBoundary(ctx, engine, name, launch); err != nil {
+		return nil, errors.Join(err, owner.Close())
+	}
+	if err := verifyGuestEvidence(ctx, engine, name, launch.GuestFileEvidence); err != nil {
 		return nil, errors.Join(err, owner.Close())
 	}
 	owner.evidence = middleware.SandboxExecutionEvidence{Mechanism: "local-docker-linux-containers", Verification: "engine_configuration_verified", ImageID: image, WorkspaceAccess: launch.Policy.WorkspaceAccess, Network: launch.Policy.Network}
 	return owner, nil
+}
+
+// verifyGuestEvidence binds the guest to the approved identities before any
+// prompt: each named guest file is read out of the container and hashed on the
+// host, and an absent or mismatched identity refuses the container. The read
+// needs no tooling inside the guest and returns no content to any channel.
+func verifyGuestEvidence(ctx context.Context, engine, name string, evidence []GuestFileEvidence) error {
+	for _, want := range evidence {
+		output, err := engineCommand(ctx, engine, childenv.Environment(), "cp", name+":"+want.Path, "-")
+		if err != nil {
+			return fmt.Errorf("sandbox guest evidence absent for %s", filepath.Base(want.Path))
+		}
+		sum := sha256.Sum256(output)
+		if hex.EncodeToString(sum[:]) != strings.ToLower(strings.TrimSpace(want.SHA256)) {
+			return fmt.Errorf("sandbox guest evidence mismatch for %s: the guest file is not the approved one", filepath.Base(want.Path))
+		}
+	}
+	return nil
 }
 
 func (t *Transport) SandboxExecutionEvidence() middleware.SandboxExecutionEvidence { return t.evidence }

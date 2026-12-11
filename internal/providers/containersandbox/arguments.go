@@ -36,6 +36,23 @@ func inside(root, path string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// regularFileMount admits one explicitly named runtime file: an existing
+// regular file, never a directory or a device.
+func regularFileMount(source string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		return "", fmt.Errorf("sandbox runtime file mount: %w", err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("sandbox runtime file mount: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("sandbox runtime file mount requires a regular file: %s", filepath.Base(source))
+	}
+	return resolved, nil
+}
+
 func mountArgument(source, target string, readOnly bool) string {
 	fields := []string{"type=bind", "src=" + source, "dst=" + target, "bind-recursive=disabled"}
 	if readOnly {
@@ -57,6 +74,16 @@ func createArguments(launch Launch, paths boundaryPaths) ([]string, []string, er
 		"--memory", strconv.FormatUint(policy.MemoryBytes, 10), "--memory-swap", strconv.FormatUint(policy.MemoryBytes, 10), "--cpus", strconv.FormatUint(uint64(policy.CPUs), 10), "--pids-limit", strconv.FormatUint(uint64(policy.Pids), 10),
 		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only"), "--mount", mountArgument(state, "/home/matrix", false),
 		"--workdir", GuestWorkspace, "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m", "--env", "HOME=/home/matrix"}
+	// Matrix-owned runtime files are projected at the same absolute path,
+	// read-only and file-scoped: the peer and its tool servers read exactly
+	// where their environment points, and no directory is exposed.
+	for _, source := range launch.FileMounts {
+		mounted, err := regularFileMount(source)
+		if err != nil {
+			return nil, nil, err
+		}
+		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+	}
 	env := childenv.Environment()
 	seen := map[string]bool{"HOME": true}
 	for _, entry := range launch.Env {
