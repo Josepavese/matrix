@@ -53,7 +53,7 @@ func TestSmokeRealApprovedSocketIsReachableWithPeerCredentials(t *testing.T) {
 			observed <- seen{uid: -1}
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		raw, err := conn.(*net.UnixConn).SyscallConn()
 		uid := -1
 		if err == nil {
