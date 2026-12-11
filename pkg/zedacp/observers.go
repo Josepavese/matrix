@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -47,6 +48,7 @@ func (c *Client) enqueueSessionUpdate(update SessionNotification, size int) {
 	// The root's queue keeps the whole conversation tree in one stream in
 	// wire order.
 	queue := c.sessionNotificationQueue(deliverySession)
+	update.PostTerminal = c.postTerminal.seen(update.SessionID)
 	if !queue.enqueue(observedNotification{update: update, observers: targets, bytes: size}) {
 		c.fail(ErrNotificationOverflow)
 	}
@@ -205,6 +207,53 @@ func copyObserverTargets(out, registered, targets map[uint64]SessionObserver) {
 // anything that flush produced or that arrived meanwhile. Without the second
 // drain an update emitted while the observer was catching up would be queued
 // after the caller unregisters it and would be lost.
+// responseTerminalMarker is an optional observer capability: the client marks
+// the moment the version 1 terminal response was decoded, so the observer can
+// tell this turn's messages from a separate round that starts after it. The
+// authoritative boundary is the enqueue stamp on each notification; this only
+// lets an observer settle its own terminal semantics early.
+type responseTerminalMarker interface {
+	MarkResponseTerminal()
+}
+
+// markResponseTerminal signals the boundary to an observer that wants it.
+func markResponseTerminal(observer SessionObserver) {
+	if marker, ok := observer.(responseTerminalMarker); ok && marker != nil {
+		marker.MarkResponseTerminal()
+	}
+}
+
+// postTerminalState tracks, per session, that the turn's terminal was explicit
+// on the wire. Updates enqueued before it belong to the turn; updates enqueued
+// after it belong to whatever round comes next.
+type postTerminalState struct {
+	mu     sync.Mutex
+	sealed map[string]bool
+}
+
+func (s *postTerminalState) mark(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sealed == nil {
+		s.sealed = map[string]bool{}
+	}
+	s.sealed[sessionID] = true
+}
+
+func (s *postTerminalState) clear(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sealed != nil {
+		delete(s.sealed, sessionID)
+	}
+}
+
+func (s *postTerminalState) seen(sessionID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sealed[sessionID]
+}
+
 func (c *Client) waitObserverIdle(ctx context.Context, sessionID string, observer SessionObserver) error {
 	if err := c.drainSessionNotifications(ctx, sessionID); err != nil {
 		return err

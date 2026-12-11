@@ -13,6 +13,7 @@ import (
 
 // Client multiplexes JSON-RPC 2.0 messages over an ACP transport.
 type Client struct {
+	postTerminal   postTerminalState
 	transport      Transport
 	requestHandler RequestHandler
 	terminalErr    error
@@ -424,6 +425,9 @@ func (c *Client) WatchSession(sessionID string, observer SessionObserver) func()
 func (c *Client) Prompt(ctx context.Context, req PromptRequest, observer SessionObserver) (*PromptResponse, error) {
 	removeObserver := c.registerObserver(req.SessionID, observer)
 	defer removeObserver()
+	// The boundary is per turn: a client reused across turns starts every
+	// prompt with its own window open.
+	c.clearSessionPostTerminal(req.SessionID)
 	resp, err := c.doCall(ctx, "session/prompt", req)
 	if err != nil {
 		return nil, err
@@ -434,6 +438,13 @@ func (c *Client) Prompt(ctx context.Context, req PromptRequest, observer Session
 	}
 	if c.AuthenticatedProtocolVersion() >= ProtocolVersionV2 && res.MessageID == "" {
 		return nil, fmt.Errorf("ACP v2 prompt acknowledgement requires messageId")
+	}
+	// In version 1 the prompt response is the terminal of the turn: any later
+	// update on the wire belongs to a separate round and must not join this
+	// turn's answer. The observer is marked before the quiet wait so updates
+	// drained after the response are correctly attributed.
+	if c.AuthenticatedProtocolVersion() < ProtocolVersionV2 {
+		c.markSessionPostTerminal(req.SessionID)
 	}
 	if err := c.waitObserverIdle(ctx, req.SessionID, observer); err != nil {
 		return nil, err
@@ -620,4 +631,15 @@ func (c *Client) logOutbound(method string, id int64, reqBytes []byte) {
 
 func isWireLoggingEnabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("MATRIX_LOG_ACP_WIRE")), "true")
+}
+
+// markSessionPostTerminal records that the session's turn reached its terminal
+// on the wire: every update enqueued from now on is a separate round.
+func (c *Client) markSessionPostTerminal(sessionID string) {
+	c.postTerminal.mark(sessionID)
+}
+
+// clearSessionPostTerminal opens a new turn's window on the session.
+func (c *Client) clearSessionPostTerminal(sessionID string) {
+	c.postTerminal.clear(sessionID)
 }

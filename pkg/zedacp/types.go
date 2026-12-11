@@ -922,8 +922,12 @@ type AvailableCommand struct {
 }
 
 type SessionNotification struct {
-	SessionID string        `json:"sessionId"`
-	Update    SessionUpdate `json:"update"`
+	// PostTerminal is stamped by the client when the update entered the
+	// session queue after the turn's terminal was explicit on the wire. It is
+	// delivery-side attribution, not part of the ACP wire contract.
+	PostTerminal bool          `json:"-"`
+	SessionID    string        `json:"sessionId"`
+	Update       SessionUpdate `json:"update"`
 	// ParentSessionID is derived at delivery time from the subagent_update
 	// announcements: the immediate parent of the outer session, empty for a
 	// root session. It is transport routing and attribution evidence, never

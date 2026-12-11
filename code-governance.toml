@@ -402,7 +402,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
 # 2026-12-09: the one-shot credential client teardown and strict resume
 # (issue #39). Measured 6520.
-"internal/providers/agents" = 6531
+"internal/providers/agents" = 6552
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -489,7 +489,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
 # 2026-12-09: the read-only action facts and load-mount recording (issues #40,
 # #41). Measured 1209.
-"cmd/mock-agent" = 1243
+"cmd/mock-agent" = 1277
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -527,7 +527,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: subagent announcement routing and attribution (issue #37).
 # Measured 2725.
 # 2026-12-09: the wire-decoded subagent capabilities field. Measured 2729.
-"pkg/zedacp" = 2729
+"pkg/zedacp" = 2775
 
 [file_overrides]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
@@ -541,7 +541,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding fixture prompt case (issue #38). Measured 334.
 # 2026-12-09: the durable-resume fixture prompt case and session identity
 # (issue #39). Measured 340.
-"cmd/mock-agent/main.go" = 349
+"cmd/mock-agent/main.go" = 384
 "cmd/matrix/workspace.go" = 390
 # The neutral ingress contract gains one explicit fallback model field.
 "internal/middleware/link.go" = 321
@@ -577,7 +577,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/logic/agentmgr/supervisor.go" = 287
 "internal/providers/runapi/runs.go" = 321
 # 2026-12-09: the subagent parent binding (issue #37). Measured 515.
-"pkg/zedacp/client.go" = 515
+"pkg/zedacp/client.go" = 526
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2
 # renamed the identifier field and reading one name loses every method of the other.
 # 2026-09-23: InitializeRequest marshals the parameter names of the generation it

@@ -406,6 +406,14 @@ guarantees, all fail-closed:
   answer, and that refusal is the run's failure - never a quiet re-creation
   under the requested name.
 
+Post-terminal separate rounds on ACP v1: **supported**. The prompt response is
+the turn's terminal: every update enqueued after it on the wire belongs to a
+separate round. A separate message (a message id the turn never carried) is
+surfaced with its own message attribution and never joins the completed run's
+answer or its final event; a late chunk of a message the turn already carried
+is the documented same-message tail and keeps appending. The boundary is per
+turn, stamped in wire order.
+
 Frozen npm distributions: **supported**. An operator-approved registry entry
 may pin an exact package version and entry (`version`, `entry`) plus the
 closure aggregate identity (`closure_sha256`). The ordinary install path then

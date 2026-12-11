@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type jsonRPCRequest struct {
@@ -125,6 +126,57 @@ func handlePrompt(req jsonRPCRequest, scanner *bufio.Scanner) (json.RawMessage, 
 	return json.RawMessage(`{"stopReason": "end_turn"}`), true
 }
 
+// reportFixture answers the prompts that report one contract's runtime state
+// as their message: the run authority, the resume credential, the credential.
+func reportFixture(sessionID string, prompt []promptPart) bool {
+	switch {
+	case promptHasText(prompt, "__MCP_BINDING_TEST__"):
+		writeMessageNotification(sessionID, runAuthorityState())
+		return true
+	case promptHasText(prompt, "__RESUME_CREDENTIAL_TEST__"):
+		writeMessageNotification(sessionID, resumeCredentialState())
+		return true
+	case promptHasText(prompt, "__CREDENTIAL_TEST__"):
+		writeMessageNotification(sessionID, credentialState())
+		return true
+	}
+	return false
+}
+
+// postTerminalFixture exercises the post-terminal message contract: one
+// foreground message, then a chunk after the terminal response - a separate
+// message the answer must keep out, or the documented same-message tail.
+func postTerminalFixture(sessionID string, prompt []promptPart) bool {
+	switch {
+	case promptHasText(prompt, "__POST_TERMINAL_TEST__"):
+		writeMessageChunk(sessionID, "foreground", "FOREGROUND_FINAL")
+		schedulePostTerminalChunk(sessionID, "separate-goal-round", "AUTONOMOUS_ROUND")
+		return true
+	case promptHasText(prompt, "__POST_TERMINAL_TAIL_TEST__"):
+		writeMessageChunk(sessionID, "foreground", "FOREGROUND_FINAL")
+		schedulePostTerminalChunk(sessionID, "foreground", "AUTONOMOUS_TAIL")
+		return true
+	}
+	return false
+}
+
+// writeMessageChunk is one agent message chunk under a named message id.
+func writeMessageChunk(sessionID, messageID, text string) {
+	writeSessionUpdate(sessionID, map[string]interface{}{
+		"sessionUpdate": "agent_message_chunk", "messageId": messageID,
+		"content": map[string]interface{}{"type": "text", "text": text},
+	})
+}
+
+// schedulePostTerminalChunk emits one more message chunk shortly after the
+// terminal response is written: the separate automatic round of the post-
+// terminal contract. The delay keeps it inside the response drain window.
+func schedulePostTerminalChunk(sessionID, messageID, text string) {
+	time.AfterFunc(25*time.Millisecond, func() {
+		writeMessageChunk(sessionID, messageID, text)
+	})
+}
+
 // promptFixture answers the fixture prompts that exercise one contract each,
 // and the ordinary mock reply for anything else.
 func promptFixture(scanner *bufio.Scanner, sessionID string, prompt []promptPart) {
@@ -140,18 +192,14 @@ func promptFixture(scanner *bufio.Scanner, sessionID string, prompt []promptPart
 		writePermissionFlow(scanner, sessionID, "echo", false)
 	case promptHasText(prompt, "__SUBAGENT_TEST__"):
 		writeSubagentScenario(sessionID)
-	case promptHasText(prompt, "__MCP_BINDING_TEST__"):
-		writeMessageNotification(sessionID, runAuthorityState())
+	case postTerminalFixture(sessionID, prompt):
+	case reportFixture(sessionID, prompt):
 	case promptHasText(prompt, "__BOUNDED_FEED_TEST__"):
 		writeSessionUpdate(sessionID, map[string]interface{}{
 			"sessionUpdate": "agent_thought_chunk",
 			"content":       map[string]interface{}{"type": "text", "text": strings.Repeat("synthetic-diagnostic-", 250000)},
 		})
 		writeMessageNotification(sessionID, "bounded-feed-final")
-	case promptHasText(prompt, "__RESUME_CREDENTIAL_TEST__"):
-		writeMessageNotification(sessionID, resumeCredentialState())
-	case promptHasText(prompt, "__CREDENTIAL_TEST__"):
-		writeMessageNotification(sessionID, credentialState())
 	case promptHasText(prompt, "__ELICITATION_TEST__"):
 		handleElicitation(scanner, sessionID)
 	default:

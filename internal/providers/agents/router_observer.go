@@ -27,6 +27,7 @@ type simpleObserver struct {
 	updates           chan struct{}
 	notifier          middleware.ThoughtNotifier
 	metadata          middleware.ConversationMetadata
+	responseTerminal  bool
 	// messages holds what each messageId contributed. A version 2 message upsert
 	// replaces that message's content where a chunk appends to it, so the flat
 	// accumulators above are rebuilt from these contributions the first time an
@@ -51,6 +52,10 @@ func (o *simpleObserver) OnUpdate(notif acpSessionNotification) {
 	// root session's own updates drive the turn's terminal semantics.
 	if strings.TrimSpace(notif.ParentSessionID) == "" {
 		o.observeForegroundState(notif.Update)
+		if reason, terminal := o.terminalState(); terminal && notif.Update.SessionUpdate == "state_update" {
+			_ = reason
+			o.MarkResponseTerminal()
+		}
 	}
 	o.handleStreamUpdate(log, notif)
 	o.mergeUpdateMetadata(notif.Update)
@@ -82,11 +87,41 @@ func (o *simpleObserver) handleMessageUpdate(notif acpSessionNotification, text 
 		o.forwardThought(middleware.ThoughtTypeThinking, text, notif.Update.Title, streamUpdateMetadata(notif))
 		return
 	}
+	if o.postTerminalNewMessage(notif) {
+		// A separate round that began after this turn's terminal: surfaced
+		// with its own message attribution and never assembled into the
+		// completed answer.
+		o.forwardThought(middleware.ThoughtTypeThinking, text, notif.Update.Title, streamUpdateMetadata(notif))
+		return
+	}
 	if notif.Update.SessionUpdate == "agent_message" {
 		o.applyMessageUpsert(notif, text)
 		return
 	}
 	o.appendMessageChunk(text, notif.Update.Contents, streamUpdateMetadata(notif), notif.Update.MessageID)
+}
+
+// MarkResponseTerminal records the moment the turn's terminal was explicit on
+// the wire - the version 1 prompt response, or the version 2 terminal state -
+// so later updates can be attributed to a separate round instead of to this
+// turn's answer.
+func (o *simpleObserver) MarkResponseTerminal() {
+	o.mu.Lock()
+	o.responseTerminal = true
+	o.mu.Unlock()
+}
+
+// postTerminalNewMessage reports whether an update starts a message the turn
+// never carried and arrives after its terminal. The boundary is the enqueue
+// stamp from the wire for the version 1 terminal response, and this observer's
+// own terminal state for the version 2 one - both keep the queue's order. A
+// late chunk of a message the turn already assembled is the documented
+// same-message tail and keeps its behavior.
+func (o *simpleObserver) postTerminalNewMessage(notif acpSessionNotification) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	messageID := strings.TrimSpace(notif.Update.MessageID)
+	return (notif.PostTerminal || o.responseTerminal) && messageID != "" && o.messages[messageID] == nil
 }
 
 // recordSubagentAnnouncement marks the first subagent_update for a child as
@@ -114,6 +149,7 @@ func (o *simpleObserver) AwaitTerminal(ctx context.Context, budget time.Duration
 	defer deadline.Stop()
 	for {
 		if reason, terminal := o.terminalState(); terminal {
+			o.MarkResponseTerminal()
 			o.recordCompletion("idle", reason, budget)
 			return true
 		}
