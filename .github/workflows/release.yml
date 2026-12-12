@@ -35,9 +35,9 @@ jobs:
             echo "Tagged commit $tagged_commit is not reachable from origin/main." >&2
             exit 1
           fi
-          # The status filter of the runs index is not reliable for every run, so the
-# selection is done client-side over the exact-commit listing.
-success_run="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${tagged_commit}&per_page=20" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main") | .id' | head -n 1)"
+          # The status filter of the runs index is not reliable for every run,
+          # so the selection is done client-side over the exact-commit listing.
+          success_run="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${tagged_commit}&per_page=20" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main") | .id' | head -n 1)"
           if [[ -z "$success_run" ]]; then
             echo "No successful main push CI workflow run found for tagged commit $tagged_commit." >&2
             echo "Create release tags only after CI is green on the exact commit being tagged." >&2
