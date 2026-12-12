@@ -63,6 +63,19 @@ func usernsMode(profile engineProfile) string {
 	return "host"
 }
 
+// verifySocketIdentity keeps the approved socket honest: a rootless mapping
+// that cannot preserve the launch UID would hand the listener a different
+// peer identity, so the launch is refused instead of projecting the socket.
+func verifySocketIdentity(launch Launch, profile engineProfile) error {
+	if len(launch.SocketMounts) == 0 {
+		return nil
+	}
+	if profile.rootless && !profile.keepIDUserNamespace() {
+		return fmt.Errorf("sandbox approved socket needs the qualified rootless engine profile")
+	}
+	return nil
+}
+
 // appendRuntimeMounts projects the Matrix-owned runtime paths at their own
 // absolute paths, read-only and path-scoped: the peer and its tool servers
 // reach exactly where their environment points, and no directory is exposed.
@@ -129,6 +142,9 @@ func createArguments(launch Launch, paths boundaryPaths) ([]string, []string, er
 		"--memory", strconv.FormatUint(policy.MemoryBytes, 10), "--memory-swap", strconv.FormatUint(policy.MemoryBytes, 10), "--cpus", strconv.FormatUint(uint64(policy.CPUs), 10), "--pids-limit", strconv.FormatUint(uint64(policy.Pids), 10),
 		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only"), "--mount", mountArgument(state, "/home/matrix", false),
 		"--workdir", GuestWorkspace, "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m", "--env", "HOME=/home/matrix"}
+	if err := verifySocketIdentity(launch, paths.profile); err != nil {
+		return nil, nil, err
+	}
 	args, err := appendRuntimeMounts(args, launch)
 	if err != nil {
 		return nil, nil, err

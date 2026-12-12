@@ -15,13 +15,8 @@ import (
 )
 
 func inspectLocalImage(ctx context.Context, engine, image string) (string, error) {
-	endpoint, err := engineCommand(ctx, engine, childenv.Environment(), "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
-	if err != nil {
+	if err := verifyLocalEngineEndpoint(ctx, engine); err != nil {
 		return "", err
-	}
-	address := strings.TrimSpace(string(endpoint))
-	if !strings.HasPrefix(address, "unix://") && !strings.HasPrefix(address, "npipe://") {
-		return "", fmt.Errorf("sandbox requires a local engine endpoint")
 	}
 	if _, err := inspectEngineProfile(ctx, engine); err != nil {
 		return "", err
@@ -91,6 +86,34 @@ func verifyEnforcedLimits(ctx context.Context, engine, name string, policy middl
 		if got := strings.TrimSpace(string(raw)); got != want {
 			return fmt.Errorf("sandbox enforced %s limit was not applied", file)
 		}
+	}
+	return nil
+}
+
+// verifyLocalEngineEndpoint requires an engine that runs locally: the
+// boundary evidence this package reads - the kernel's cgroup record and the
+// guest files - exists only on the machine that runs the container.
+func verifyLocalEngineEndpoint(ctx context.Context, engine string) error {
+	if engineIsPodmanCLI(engine) {
+		// podman's own CLI has no docker-style context; its info record is
+		// the locality evidence.
+		output, err := engineCommand(ctx, engine, childenv.Environment(), "info", "--format", "{{json .}}")
+		if err != nil {
+			return fmt.Errorf("sandbox requires a local engine endpoint")
+		}
+		record := string(output)
+		if strings.Contains(record, `"serviceIsRemote":true`) {
+			return fmt.Errorf("sandbox requires a local engine endpoint")
+		}
+		return nil
+	}
+	endpoint, err := engineCommand(ctx, engine, childenv.Environment(), "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+	if err != nil {
+		return err
+	}
+	address := strings.TrimSpace(string(endpoint))
+	if !strings.HasPrefix(address, "unix://") && !strings.HasPrefix(address, "npipe://") {
+		return fmt.Errorf("sandbox requires a local engine endpoint")
 	}
 	return nil
 }

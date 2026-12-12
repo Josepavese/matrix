@@ -467,8 +467,10 @@ retaining the content digest and any content reference. One projected event
 is bounded by the documented ceiling (16 KiB), so a reader with a response
 budget can always advance past a large observation and still receive the
 public final answer and the terminal state in order. The full payload stays
-reachable through the default feed by event identity
-(`after=<sequence-1>&limit=1`), which remains the diagnostic surface.
+reachable through the default feed by event identity: the continuation is
+the opaque event ID of the preceding event (`after=<previous event ID>`) or
+the `next_cursor` the page returns, never a numeric sequence. A numeric
+`after` value is not an event ID and falls back to the retained window.
 
 Daemon shutdown retires owned resources before exit: the shutdown phase is
 joined, so an ordinary signal completes the retirement of owned sandbox

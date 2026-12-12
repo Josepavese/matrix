@@ -62,10 +62,16 @@ func TestInteropBoundedEventProjectionKeepsOrderAndFinal(t *testing.T) {
 				t.Fatalf("the diagnostic payload must be accounted as omitted: %+v", event)
 			}
 			// The full content stays reachable: the digest attests it and
-			// the event identity is the explicit continuation into the
-			// default feed (after=<sequence-1>&limit=1).
+			// the opaque event ID is the explicit continuation into the
+			// default feed (after=<previous event ID>&limit=1).
 			if event.ContentDigest == "" || event.ID == "" || event.Sequence == 0 {
 				t.Fatalf("the full content must stay reachable by reference: %+v", event)
+			}
+			// The documented continuation resolves: rereading past the large
+			// observation by its own event ID returns the next event.
+			page := httpEvents(t, stack.server.URL, runID, "after="+event.ID+"&limit=1")
+			if !strings.Contains(page, "bounded-feed-final") {
+				t.Fatalf("the opaque event ID must continue into the default feed: %s", page)
 			}
 		}
 		// The original public final and the terminal state come after the
@@ -119,4 +125,18 @@ func getJSON(t *testing.T, url string, result interface{}) int {
 		t.Fatalf("decode %s status=%d: %v", url, resp.StatusCode, err)
 	}
 	return resp.StatusCode
+}
+
+// httpEvents reads the default event feed with one documented continuation
+// query and returns the raw page body.
+func httpEvents(t *testing.T, baseURL, runID, query string) string {
+	t.Helper()
+	resp, err := http.Get(baseURL + "/v1/runs/" + runID + "/events?" + query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body := make([]byte, 8<<20)
+	n, _ := resp.Body.Read(body)
+	return string(body[:n])
 }

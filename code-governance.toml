@@ -319,12 +319,12 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # Store writer leases and pending reference protection preserve interrupted updates.
 # 2026-12-04: issue #30 adds an opt-in owner-only metadata policy on the same
 # publication transaction; the default and replay behavior are unchanged.
-"internal/logic/agentstore" = 1138
+"internal/logic/agentstore" = 1141
 # Store verification binds the configured launcher before authorizing pruning.
 # Local activation retains recovery until the matching Vault update is observed.
 # 2026-12-04: the publisher forwards issue #30's optional metadata policy through
 # the existing registry resolution and store transaction.
-"internal/logic/agentmgr" = 2175
+"internal/logic/agentmgr" = 2213
 # 2026-07-22: ACP message identity and structured final/progress projection add
 # lossless messageId/phase handling without provider-text heuristics. 2026-07-19:
 # stable ACP v1.19 and A2A v1.0.1 coverage expansion adds
@@ -575,7 +575,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/logic/agentmgr/installer.go" = 287
 "internal/middleware/protocol.go" = 283
 # 2026-12-10: the frozen-artifact start verification (issue #44). Measured 287.
-"internal/logic/agentmgr/supervisor.go" = 298
+"internal/logic/agentmgr/supervisor.go" = 336
 "internal/providers/runapi/runs.go" = 321
 # 2026-12-09: the subagent parent binding (issue #37). Measured 515.
 "pkg/zedacp/client.go" = 526

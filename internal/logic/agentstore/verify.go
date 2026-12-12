@@ -125,6 +125,12 @@ func (s *Store) verifyGeneration(generation Generation) error {
 	return nil
 }
 
+// Manifest returns the recorded tree identity of a published generation: the
+// per-file digests a consumer binds its guest evidence to.
+func (s *Store) Manifest(digest string) (Manifest, error) {
+	return s.readManifest(digest)
+}
+
 func (s *Store) readManifest(digest string) (Manifest, error) {
 	data, err := os.ReadFile(s.manifestPath(digest))
 	if err != nil {

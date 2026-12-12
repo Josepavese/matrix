@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Josepavese/matrix/internal/logic/agentstore"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -157,6 +158,53 @@ func (s *Supervisor) verifyFrozenArtifact(agentID string) ([]middleware.GuestFil
 	return []middleware.GuestFileIdentity{{Path: entry, SHA256: inventory.EntrySHA256}}, nil
 }
 
+// resolveGuestIdentity names the identity a sandboxed worker must carry: the
+// frozen inventory when the install is frozen, else the published store
+// generation the install came from.
+func (s *Supervisor) resolveGuestIdentity(agentID, launcher string) ([]middleware.GuestFileIdentity, error) {
+	identity, err := s.verifyFrozenArtifact(agentID)
+	if err != nil || len(identity) > 0 {
+		return identity, err
+	}
+	return s.storeGuestIdentity(agentID, launcher)
+}
+
+// storeGuestIdentity binds a store-backed install to its published generation:
+// the launcher identity a guest must carry before any run starts. The same
+// verdict covers the missing-launcher case: absent evidence refuses.
+func (s *Supervisor) storeGuestIdentity(agentID, launcher string) ([]middleware.GuestFileIdentity, error) {
+	meta, err := agentcfg.LoadMeta(s.store, agentID)
+	if err != nil {
+		return nil, err
+	}
+	if meta.Reference == nil {
+		return nil, nil
+	}
+	// The store root is the absolute path the install recorded; the open is
+	// the read-only consumer role, which fails closed on a writable layout.
+	store, err := agentstore.OpenConsumer(meta.Reference.Store, "")
+	if err != nil {
+		return nil, err
+	}
+	generation, err := store.Get(meta.Reference.Digest)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyStoreLauncher(store, generation, agentID, launcher); err != nil {
+		return nil, err
+	}
+	manifest, err := store.Manifest(generation.Digest)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range manifest.Entries {
+		if filepath.ToSlash(entry.Path) == generation.Launcher {
+			return []middleware.GuestFileIdentity{{Path: launcher, SHA256: entry.SHA256}}, nil
+		}
+	}
+	return nil, fmt.Errorf("store generation %s records no launcher identity", generation.Digest)
+}
+
 func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoint, error) {
 	cfg, err := s.registry.Get(agentID)
 	if err != nil {
@@ -171,7 +219,7 @@ func (s *Supervisor) GetAgentEndpoint(agentID string) (middleware.ProtocolEndpoi
 	// starts only on verified evidence: the read-only inventory is re-measured
 	// before the peer launches, and an absent or mismatched one refuses.
 	if endpoint.Kind == middleware.ProtocolKindACP && endpoint.Transport == "stdio" {
-		identity, err := s.verifyFrozenArtifact(agentID)
+		identity, err := s.resolveGuestIdentity(agentID, cfg.Command)
 		if err != nil {
 			return middleware.ProtocolEndpoint{}, err
 		}

@@ -2,8 +2,8 @@ package containersandbox
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/Josepavese/matrix/internal/logic/childenv"
@@ -26,39 +26,28 @@ func (p engineProfile) keepIDUserNamespace() bool {
 	return p.rootless && p.podman
 }
 
+// inspectEngineProfile reads the engine's own info record. Both the docker
+// and the podman CLI shapes are accepted, because the qualified rootless
+// profile runs on the engine's own CLI; a compatibility API response is never
+// proof of anything but these declared facts.
 func inspectEngineProfile(ctx context.Context, engine string) (engineProfile, error) {
-	output, err := engineCommand(ctx, engine, childenv.Environment(), "info", "--format", `{"os":{{json .OSType}},"security":{{json .SecurityOptions}}}`)
+	output, err := engineCommand(ctx, engine, childenv.Environment(), "info", "--format", "{{json .}}")
 	if err != nil {
 		return engineProfile{}, err
 	}
-	var info struct {
-		OS       string
-		Security []string
-	}
-	if json.Unmarshal(output, &info) != nil {
-		return engineProfile{}, fmt.Errorf("sandbox engine profile unavailable")
-	}
-	if info.OS != "linux" {
+	record := string(output)
+	if !strings.Contains(record, `"OSType":"linux"`) && !strings.Contains(record, `"os":"linux"`) {
 		return engineProfile{}, fmt.Errorf("sandbox engine is not running Linux containers")
 	}
-	profile := engineProfile{}
-	for _, option := range info.Security {
-		if strings.Contains(option, "rootless") {
-			profile.rootless = true
-		}
-	}
-	// The engine's own version record names the implementation; a
-	// compatibility API surface does not.
-	versions, err := engineCommand(ctx, engine, childenv.Environment(), "version", "--format", "{{json .Server.Components}}")
-	if err == nil {
-		var components []struct{ Name string }
-		if json.Unmarshal(versions, &components) == nil {
-			for _, component := range components {
-				if strings.Contains(strings.ToLower(component.Name), "podman") {
-					profile.podman = true
-				}
-			}
-		}
-	}
-	return profile, nil
+	return engineProfile{
+		rootless: strings.Contains(record, "rootless"),
+		podman:   engineIsPodmanCLI(engine),
+	}, nil
+}
+
+// engineIsPodmanCLI reports whether the configured engine command is
+// podman's own CLI. Only that CLI accepts the qualified rootless namespace
+// mode; a compatibility CLI cannot express it.
+func engineIsPodmanCLI(engine string) bool {
+	return strings.Contains(strings.ToLower(filepath.Base(engine)), "podman")
 }
