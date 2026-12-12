@@ -30,13 +30,17 @@ func inspectLocalImage(ctx context.Context, engine, image string) (string, error
 		Os     string
 		Config struct{ Volumes map[string]interface{} }
 	}
-	if json.Unmarshal(output, &info) != nil || info.Os != "linux" || !strings.HasPrefix(info.ID, "sha256:") {
+	if json.Unmarshal(output, &info) != nil || info.Os != "linux" {
 		return "", fmt.Errorf("sandbox requires a cached Linux container image")
+	}
+	identity, err := immutableImageIdentity(info.ID)
+	if err != nil {
+		return "", err
 	}
 	if len(info.Config.Volumes) != 0 {
 		return "", fmt.Errorf("sandbox image declares uncontrolled persistent volumes")
 	}
-	return info.ID, nil
+	return identity, nil
 }
 
 // verifyEnforcedLimits reads the kernel's own record of what the container
@@ -88,6 +92,26 @@ func verifyEnforcedLimits(ctx context.Context, engine, name string, policy middl
 		}
 	}
 	return nil
+}
+
+// immutableImageIdentity accepts exactly one full content digest, in either
+// form engines report it - the docker-style "sha256:<hex>" or the bare
+// 64-hex native podman ID - and returns the canonical form. A short or
+// otherwise ambiguous identifier is refused: the image behind this run must
+// be the one cached and inspected, byte for byte.
+func immutableImageIdentity(id string) (string, error) {
+	hex := strings.TrimSpace(id)
+	hex = strings.TrimPrefix(hex, "sha256:")
+	hex = strings.ToLower(hex)
+	if len(hex) != 64 {
+		return "", fmt.Errorf("sandbox requires a cached Linux container image")
+	}
+	for _, r := range hex {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return "", fmt.Errorf("sandbox requires a cached Linux container image")
+		}
+	}
+	return "sha256:" + hex, nil
 }
 
 // verifyLocalEngineEndpoint requires an engine that runs locally: the

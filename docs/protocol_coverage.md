@@ -424,7 +424,10 @@ mapping that cannot preserve the launch UID is refused rather than handed a
 socket with the wrong peer identity. The guest executable is bound to the
 selected generation on every strict path: the frozen inventory for pinned
 installs, the published store manifest for `matrix install --store` installs -
-absent evidence, including a missing launcher, refuses before ACP startup. The enforced boundary
+absent evidence, including a missing launcher, refuses before ACP startup.
+The image behind a run is one full content digest in either engine form -
+the docker-style `sha256:<hex>` or the bare 64-hex native podman ID - and a
+short or ambiguous identifier is refused. The enforced boundary
 is proved from the kernel's own record - the cgroup v2 controller files of the
 container's init process - and never from a compatibility API response: when
 the four limits, the identity, the mounts or the engine provenance cannot be
