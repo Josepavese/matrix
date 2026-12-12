@@ -414,10 +414,17 @@ exactly where their environment points, no directory is exposed, and the
 run's end removes both the container and the file. A launch whose approved
 file is absent refuses. The local operator-approved transport is unchanged.
 
-Qualified rootless engine profile: **supported**. One rootless Podman
-profile is qualified for sandboxed runs: the launch UID maps to itself
-(\`userns=keep-id\`), so the host listener observes the connecting worker's own
-UID on an approved Unix socket, exactly as on the host. The enforced boundary
+Qualified rootless engine profile: **supported**. One rootless engine shape is
+qualified for sandboxed runs: rootless Podman behind its own CLI - the only
+CLI that can express the namespace mode that maps the launch UID to itself
+(`userns=keep-id`), so the host listener observes the connecting worker's own
+UID on an approved Unix socket, exactly as on the host. A compatibility CLI
+cannot express that mode; a run that declares an approved socket on a rootless
+mapping that cannot preserve the launch UID is refused rather than handed a
+socket with the wrong peer identity. The guest executable is bound to the
+selected generation on every strict path: the frozen inventory for pinned
+installs, the published store manifest for `matrix install --store` installs -
+absent evidence, including a missing launcher, refuses before ACP startup. The enforced boundary
 is proved from the kernel's own record - the cgroup v2 controller files of the
 container's init process - and never from a compatibility API response: when
 the four limits, the identity, the mounts or the engine provenance cannot be
