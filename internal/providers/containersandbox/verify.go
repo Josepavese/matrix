@@ -285,15 +285,6 @@ func verifyBoundary(ctx context.Context, engine, name string, launch Launch) err
 	return verifyMountBoundary(ctx, engine, name, launch)
 }
 
-func contains(values []string, desired string) bool {
-	for _, value := range values {
-		if value == desired {
-			return true
-		}
-	}
-	return false
-}
-
 func matchesResources(memory, swap, cpus uint64, policy middleware.ContainerSandbox) bool {
 	return memory == policy.MemoryBytes && swap == policy.MemoryBytes && cpus == uint64(policy.CPUs)*1000000000
 }
