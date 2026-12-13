@@ -427,7 +427,11 @@ installs, the published store manifest for `matrix install --store` installs -
 absent evidence, including a missing launcher, refuses before ACP startup.
 The image behind a run is one full content digest in either engine form -
 the docker-style `sha256:<hex>` or the bare 64-hex native podman ID - and a
-short or ambiguous identifier is refused. The enforced boundary
+short or ambiguous identifier is refused. Bind mounts are non-recursive with
+each engine's own spelling of that policy, and the actual mount tree is read
+from the kernel inside the running container: any mount strictly under the
+workspace or the session state refuses the launch, so a leaked host nested
+mount cannot survive the boundary. The enforced boundary
 is proved from the kernel's own record - the cgroup v2 controller files of the
 container's init process - and never from a compatibility API response: when
 the four limits, the identity, the mounts or the engine provenance cannot be

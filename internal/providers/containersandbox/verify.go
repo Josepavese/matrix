@@ -142,6 +142,56 @@ func verifyLocalEngineEndpoint(ctx context.Context, engine string) error {
 	return nil
 }
 
+// verifyMountTree reads the kernel's own mount tree inside the running
+// container and refuses any mount strictly under a protected root: the
+// boundary is the actual tree, not the declared arguments - a recursive bind
+// that leaked a host nested mount must not survive this check.
+func verifyMountTree(ctx context.Context, engine, name string) error {
+	output, err := engineCommand(ctx, engine, childenv.Environment(), "exec", name, "cat", "/proc/self/mountinfo")
+	if err != nil {
+		return fmt.Errorf("sandbox mount tree cannot be verified")
+	}
+	roots := []string{GuestWorkspace, "/home/matrix"}
+	for _, line := range strings.Split(string(output), "\n") {
+		fields := strings.Split(line, " ")
+		if len(fields) < 5 {
+			continue
+		}
+		target := mountinfoPath(fields[4])
+		for _, root := range roots {
+			if target != root && strings.HasPrefix(target, root+"/") {
+				return fmt.Errorf("sandbox mount tree leaks a nested mount under %s", root)
+			}
+		}
+	}
+	return nil
+}
+
+// mountinfoPath decodes the octal escapes a mountinfo path carries.
+func mountinfoPath(escaped string) string {
+	var b strings.Builder
+	for i := 0; i < len(escaped); i++ {
+		if escaped[i] == '\\' && i+3 < len(escaped) {
+			var value byte
+			ok := true
+			for _, r := range []byte{escaped[i+1], escaped[i+2], escaped[i+3]} {
+				if r < '0' || r > '7' {
+					ok = false
+					break
+				}
+				value = value*8 + (r - '0')
+			}
+			if ok {
+				b.WriteByte(value)
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(escaped[i])
+	}
+	return filepath.Clean(b.String())
+}
+
 // cgroupV2Path resolves the container init process's control group in the
 // host hierarchy.
 func cgroupV2Path(pid string) (string, error) {

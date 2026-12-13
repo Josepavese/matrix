@@ -81,20 +81,20 @@ func verifySocketIdentity(launch Launch, profile engineProfile) error {
 // reach exactly where their environment points, and no directory is exposed.
 // An approved Unix socket is projected the same way: the kernel bind keeps
 // the listener's peer credentials.
-func appendRuntimeMounts(args []string, launch Launch) ([]string, error) {
+func appendRuntimeMounts(args []string, launch Launch, podman bool) ([]string, error) {
 	for _, source := range launch.FileMounts {
 		mounted, err := regularFileMount(source)
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+		args = append(args, "--mount", mountArgument(mounted, mounted, true, podman))
 	}
 	for _, source := range launch.SocketMounts {
 		mounted, err := socketMount(source)
 		if err != nil {
 			return nil, err
 		}
-		args = append(args, "--mount", mountArgument(mounted, mounted, true))
+		args = append(args, "--mount", mountArgument(mounted, mounted, true, podman))
 	}
 	return args, nil
 }
@@ -117,8 +117,18 @@ func socketMount(source string) (string, error) {
 	return resolved, nil
 }
 
-func mountArgument(source, target string, readOnly bool) string {
-	fields := []string{"type=bind", "src=" + source, "dst=" + target, "bind-recursive=disabled"}
+// bindOption names the engine's own non-recursive bind spelling: docker
+// deprecates the old flag and podman rejects the new one, so the launch emits
+// exactly what its CLI accepts and the mount tree is verified afterwards.
+func bindOption(podman bool) string {
+	if podman {
+		return "bind-nonrecursive"
+	}
+	return "bind-recursive=disabled"
+}
+
+func mountArgument(source, target string, readOnly, podman bool) string {
+	fields := []string{"type=bind", "src=" + source, "dst=" + target, bindOption(podman)}
 	if readOnly {
 		fields = append(fields, "readonly")
 	}
@@ -140,12 +150,12 @@ func createArguments(launch Launch, paths boundaryPaths) ([]string, []string, er
 	args := []string{"create", "--name", name, "--pull", "never", "--interactive", "--init", "--read-only", "--log-driver", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--network", policy.Network, "--user", policy.User,
 		"--userns", usernsMode(paths.profile),
 		"--memory", strconv.FormatUint(policy.MemoryBytes, 10), "--memory-swap", strconv.FormatUint(policy.MemoryBytes, 10), "--cpus", strconv.FormatUint(uint64(policy.CPUs), 10), "--pids-limit", strconv.FormatUint(uint64(policy.Pids), 10),
-		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only"), "--mount", mountArgument(state, "/home/matrix", false),
+		"--mount", mountArgument(workspace, GuestWorkspace, policy.WorkspaceAccess == "read-only", paths.profile.podman), "--mount", mountArgument(state, "/home/matrix", false, paths.profile.podman),
 		"--workdir", GuestWorkspace, "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m", "--env", "HOME=/home/matrix"}
 	if err := verifySocketIdentity(launch, paths.profile); err != nil {
 		return nil, nil, err
 	}
-	args, err := appendRuntimeMounts(args, launch)
+	args, err := appendRuntimeMounts(args, launch, paths.profile.podman)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,5 +174,69 @@ func TestSmokeRealEnforcedLimitsComeFromTheKernel(t *testing.T) {
 		if got := strings.TrimSpace(string(raw)); got != expected {
 			t.Fatalf("the kernel records %s=%q, want %q", file, got, expected)
 		}
+	}
+}
+
+// TestSmokeRealNestedMountMarkerDoesNotLeak is issue #50's mount-tree
+// acceptance: an isolated synthetic nested-mount marker is placed inside the
+// workspace on the host, and the actual mount tree inside the guest must not
+// carry it - the non-recursive bind is verified in the kernel's own tree, not
+// only in the declared arguments.
+func TestSmokeRealNestedMountMarkerDoesNotLeak(t *testing.T) {
+	engine := os.Getenv("MATRIX_REAL_CONTAINER_ENGINE")
+	if engine == "" {
+		t.Skip("set MATRIX_REAL_CONTAINER_ENGINE for a real nested mount marker proof")
+	}
+	workspace := t.TempDir()
+	marker := t.TempDir()
+	if err := os.WriteFile(filepath.Join(marker, "LEAKED"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(workspace, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// The marker is a real host mount point, created inside the engine's own
+	// mount namespace and withdrawn afterwards.
+	nsenter := []string{"run", "--rm", "--privileged", "--pid=host", "ubuntu:24.04",
+		"nsenter", "-t", "1", "-m", "--", "mount", "--bind", marker, nested}
+	if out, err := exec.Command(engine, nsenter...).CombinedOutput(); err != nil {
+		t.Skipf("this engine cannot place the nested mount marker: %v %s", err, out)
+	}
+	defer func() {
+		undo := []string{"run", "--rm", "--privileged", "--pid=host", "ubuntu:24.04",
+			"nsenter", "-t", "1", "-m", "--", "umount", nested}
+		_ = exec.Command(engine, undo...).Run()
+	}()
+
+	workspace2, state2 := t.TempDir(), t.TempDir()
+	identity, command := "marker-proof", "/bin/sh"
+	transport, err := Start(context.Background(), Launch{
+		Policy: testPolicy(engine, state2), Workspace: workspace2, Identity: identity,
+		Command: command, Args: []string{"-c", "(ls " + nested + "/LEAKED >/dev/null 2>&1 && printf LEAKED || printf CLEAN) > /home/matrix/verdict; sleep 2"},
+	})
+	if err != nil {
+		// A launch whose real mount tree leaks under a protected root is
+		// refused: either outcome below is the boundary holding.
+		if !strings.Contains(err.Error(), "mount tree") {
+			t.Fatalf("the marker run must start or refuse on the mount tree: %v", err)
+		}
+		return
+	}
+	defer transport.Close()
+	verdict := filepath.Join(StateDirectory(state2, workspace2, identity, command), "verdict")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if data, err := os.ReadFile(verdict); err == nil {
+			if string(data) != "CLEAN" {
+				t.Fatalf("the nested mount marker must not leak into the guest, got %q", data)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the guest did not record its verdict")
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
