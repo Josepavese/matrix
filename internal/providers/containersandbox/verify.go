@@ -64,6 +64,44 @@ func runningInitPID(ctx context.Context, engine, name string) string {
 	return ""
 }
 
+// containsSecurityOpt accepts either engine's spelling of no-new-privileges.
+func containsSecurityOpt(options []string) bool {
+	for _, option := range options {
+		if strings.HasPrefix(option, "no-new-privileges") {
+			return true
+		}
+	}
+	return false
+}
+
+// verifyPrivilegeState is the native privilege attestation: the kernel's own
+// record inside the running container. Any effective or bounding capability,
+// or a missing no-new-privileges, refuses the launch - regardless of what the
+// engine says it was asked for.
+func verifyPrivilegeState(ctx context.Context, engine, name string) error {
+	output, err := engineCommand(ctx, engine, childenv.Environment(), "exec", name, "cat", "/proc/self/status")
+	if err != nil {
+		return fmt.Errorf("sandbox privilege boundary cannot be verified")
+	}
+	want := map[string]string{"CapEff": "0000000000000000", "CapBnd": "0000000000000000", "NoNewPrivs": "1"}
+	for _, line := range strings.Split(string(output), "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		if expected, tracked := want[key]; tracked {
+			if strings.TrimSpace(value) != expected {
+				return fmt.Errorf("sandbox privilege boundary was not applied")
+			}
+			delete(want, key)
+		}
+	}
+	if len(want) != 0 {
+		return fmt.Errorf("sandbox privilege boundary cannot be verified")
+	}
+	return nil
+}
+
 // verifyEnforcedLimits runs once the container is up: the kernel's record
 // exists only while the container runs, and the peer must never see a first
 // byte of output from an unverified boundary.
@@ -236,7 +274,11 @@ func verifyBoundary(ctx context.Context, engine, name string, launch Launch) err
 	if !matchesResources(cfg.Memory, cfg.MemorySwap, cfg.NanoCpus, policy) || cfg.PidsLimit != policy.Pids {
 		return fmt.Errorf("sandbox resource limits were not applied")
 	}
-	if !contains(cfg.CapDrop, "ALL") || !contains(cfg.SecurityOpt, "no-new-privileges:true") {
+	// The engines spell the privilege policy differently - podman expands a
+	// dropped capability set and omits the ":true" - so the shape check only
+	// requires the policy to be present. The criterion is the kernel's own
+	// record, read from the running container below.
+	if len(cfg.CapDrop) == 0 || !containsSecurityOpt(cfg.SecurityOpt) {
 		return fmt.Errorf("sandbox privilege boundary was not applied")
 	}
 

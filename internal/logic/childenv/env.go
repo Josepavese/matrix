@@ -20,9 +20,18 @@
 // decide what a child acts on - the git redirection and configuration variables
 // are the ones this repository met - stay out: a child either does not need them,
 // or needs them to be decided by Matrix rather than inherited.
+//
+// XDG_RUNTIME_DIR is the one qualified name: a rootless container engine finds
+// its own service socket there, and under a service the engine subprocess has
+// none without it. It is passed only when it names a private directory owned
+// by the current user - the service protections stay what they were, and an
+// unqualified value is simply absent.
 package childenv
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 // Names is the whole environment a child of Matrix may see. It is a policy, not a
 // convenience: a name that is not here does not reach a child, and a name that is
@@ -35,7 +44,7 @@ import "os"
 // through cmd.exe, look for them - and neither is a secret nor a decision about
 // what the child works on. A daemon that does not hold a name passes nothing on,
 // so every unix child is unaffected by the last two.
-var Names = []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "SystemRoot", "COMSPEC"}
+var Names = []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "SystemRoot", "COMSPEC"}
 
 // Environment builds a child's environment from the allowlist alone. A name the
 // daemon does not hold is simply absent from the result: an empty variable and an
@@ -43,11 +52,33 @@ var Names = []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "SystemRo
 func Environment() []string {
 	env := make([]string, 0, len(Names))
 	for _, name := range Names {
-		if value, ok := os.LookupEnv(name); ok {
-			env = append(env, name+"="+value)
+		value, ok := os.LookupEnv(name)
+		if !ok {
+			continue
 		}
+		if name == "XDG_RUNTIME_DIR" && !qualifiedRuntimeDir(value) {
+			continue
+		}
+		env = append(env, name+"="+value)
 	}
 	return env
+}
+
+// qualifiedRuntimeDir reports whether a runtime directory is the private one
+// of the current user: an existing directory with no group or other access.
+// Ownership is the filesystem's own answer - a private directory of another
+// user is unreadable to this one and the engine fails closed instead of
+// inheriting a runtime directory nobody here owns. Anything else is not the
+// engine's service directory and is withheld instead of inherited.
+func qualifiedRuntimeDir(value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return false
+	}
+	info, err := os.Stat(value)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	return info.Mode().Perm()&0o077 == 0
 }
 
 // IsAllowedName reports whether a name is on the allowlist. Tests assert on this

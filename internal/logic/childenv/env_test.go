@@ -2,6 +2,7 @@ package childenv
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,7 +12,7 @@ import (
 // agree with the change - the predicate would simply answer true for the new name
 // - and a leak or a moved verdict would arrive with the suite green.
 func TestTheAllowlistIsPinnedAsData(t *testing.T) {
-	want := []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "SystemRoot", "COMSPEC"}
+	want := []string{"PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_RUNTIME_DIR", "SystemRoot", "COMSPEC"}
 	if len(Names) != len(want) {
 		t.Fatalf("the child allowlist is %v, want %v", Names, want)
 	}
@@ -61,5 +62,45 @@ func TestEnvironmentCarriesTheAllowlistAndNothingElse(t *testing.T) {
 	}
 	if IsAllowedName("SOME_FUTURE_OPERATOR_SECRET") {
 		t.Fatal("the rule allowed a name the policy does not name")
+	}
+}
+
+// TestRuntimeDirectoryIsQualified keeps the one qualified name honest: a
+// private directory of the user reaches the engine subprocess, and any other
+// value is withheld instead of inherited - the service protections stay what
+// they were.
+func TestRuntimeDirectoryIsQualified(t *testing.T) {
+	private := t.TempDir()
+	if err := os.Chmod(private, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shared := t.TempDir()
+	if err := os.Chmod(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "not-a-dir"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	handed := func(value string) bool {
+		t.Setenv("XDG_RUNTIME_DIR", value)
+		for _, entry := range Environment() {
+			if strings.HasPrefix(entry, "XDG_RUNTIME_DIR=") {
+				return true
+			}
+		}
+		return false
+	}
+	if !handed(private) {
+		t.Fatal("the private runtime directory must reach the engine subprocess")
+	}
+	if handed(shared) {
+		t.Fatal("a shared runtime directory must be withheld")
+	}
+	if handed(filepath.Join(shared, "not-a-dir")) {
+		t.Fatal("a file is not a runtime directory")
+	}
+	if handed("") {
+		t.Fatal("an empty runtime directory must be withheld")
 	}
 }

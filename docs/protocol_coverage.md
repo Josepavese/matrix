@@ -431,7 +431,13 @@ short or ambiguous identifier is refused. Bind mounts are non-recursive with
 each engine's own spelling of that policy, and the actual mount tree is read
 from the kernel inside the running container: any mount strictly under the
 workspace or the session state refuses the launch, so a leaked host nested
-mount cannot survive the boundary. The enforced boundary
+mount cannot survive the boundary. The privilege boundary is attested the
+same way - the kernel's own record of the running container's effective and
+bounding capabilities and its no-new-privileges - and any capability or a
+missing no-new-privileges refuses the launch regardless of what the engine
+says it was asked for. Engine subprocesses carry a qualified
+`XDG_RUNTIME_DIR`: a private directory of the user, so a rootless engine
+finds its own service socket under a service, and anything else is withheld. The enforced boundary
 is proved from the kernel's own record - the cgroup v2 controller files of the
 container's init process - and never from a compatibility API response: when
 the four limits, the identity, the mounts or the engine provenance cannot be

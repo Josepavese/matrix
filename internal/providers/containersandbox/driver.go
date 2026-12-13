@@ -75,6 +75,7 @@ func Start(ctx context.Context, launch Launch) (*Transport, error) {
 		limits <- errors.Join(
 			verifyEnforcedLimits(ctx, owner.engine, owner.name, launch.Policy),
 			verifyMountTree(ctx, owner.engine, owner.name),
+			verifyPrivilegeState(ctx, owner.engine, owner.name),
 		)
 	}()
 	stream, err := zedacp.NewStdioTransportWith(ctx, owner.engine, zedacp.StdioSpawnSpec{Env: childenv.Environment()}, "start", "--attach", "--interactive", owner.name)
