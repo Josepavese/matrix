@@ -298,6 +298,7 @@ reviewed_pairs = [
   "ID=chatgpt",            # same closed set
   "[provider]=OpenRouter", # onboarding is provider-facing by design; the provider dimension is its subject
   "name=fork",             # ACP capability name, defined by the protocol
+  "name=XDG_RUNTIME_DIR",  # childenv allowlist: an environment name vocabulary, not an identity
   # A constant that denominates an agent is reviewed as `name=const:ConstName`, so a
   # cleared literal can never silently clear a constant and a renamed constant
   # re-opens the review. The three below are what is left of the pre-existing set
