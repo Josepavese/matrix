@@ -351,6 +351,7 @@ func (c *Client) Authenticate(ctx context.Context, methodID string) error {
 }
 
 func (c *Client) NewSession(ctx context.Context, req NewSessionRequest) (*NewSessionResponse, error) {
+	req.McpServers = shapeMCPServers(req.McpServers, c.AuthenticatedProtocolVersion())
 	resp, err := c.doCall(ctx, "session/new", req)
 	if err != nil {
 		return nil, err
@@ -365,6 +366,7 @@ func (c *Client) NewSession(ctx context.Context, req NewSessionRequest) (*NewSes
 func (c *Client) LoadSession(ctx context.Context, req LoadSessionRequest, observer SessionObserver) (*LoadSessionResponse, error) {
 	removeObserver := c.registerObserver(req.SessionID, observer)
 	defer removeObserver()
+	req.McpServers = shapeMCPServers(req.McpServers, c.AuthenticatedProtocolVersion())
 	resp, err := c.doCall(ctx, "session/load", req)
 	if err != nil {
 		return nil, err
@@ -380,6 +382,7 @@ func (c *Client) LoadSession(ctx context.Context, req LoadSessionRequest, observ
 }
 
 func (c *Client) ResumeSession(ctx context.Context, req ResumeSessionRequest) (*ResumeSessionResponse, error) {
+	req.McpServers = shapeMCPServers(req.McpServers, c.AuthenticatedProtocolVersion())
 	resp, err := c.doCall(ctx, "session/resume", req)
 	if err != nil {
 		return nil, err

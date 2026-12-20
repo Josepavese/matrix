@@ -17,32 +17,7 @@ func classifyProviderFailure(agentID string, endpoint middleware.ProtocolEndpoin
 		return err
 	}
 
-	errText := err.Error()
-	code, message := providerfailure.DefaultClassification(phase, err)
-	model := ""
-	lower := strings.ToLower(errText)
-	switch {
-	case strings.Contains(lower, "does not advertise additionaldirectories"):
-		code = providerfailure.AdditionalDirectoriesUnsupported
-		message = "agent does not support the requested additional directories"
-	case strings.Contains(lower, "directory not authorized") || strings.Contains(lower, "workspace not trusted") || strings.Contains(lower, "untrusted workspace"):
-		code = providerfailure.WorkspaceRejected
-		message = "provider refused the requested workspace; complete the provider trust flow"
-	case zedacp.IsAuthenticationRequired(err):
-		// ACP v2's structured signal, checked before the text heuristics.
-		code = providerfailure.AuthMismatch
-		message = "the agent requires authentication before this request"
-	case isModelUnavailableError(err):
-		code = providerfailure.ModelUnavailable
-		message = "configured provider model is unavailable through the selected adapter"
-		model = extractBacktickModel(errText)
-	case isToolPermissionDenial(lower):
-		code = providerfailure.ProviderToolPermissionDenied
-		message = "provider aborted the turn after a tool permission was denied"
-	case isProviderAuthError(lower):
-		code = providerfailure.AuthMismatch
-		message = "provider authentication failed or does not match the selected adapter"
-	}
+	code, message, model := failureClassification(phase, err)
 
 	return &providerfailure.Failure{
 		Code:           code,
@@ -54,6 +29,34 @@ func classifyProviderFailure(agentID string, endpoint middleware.ProtocolEndpoin
 		Diagnostics:    providerfailure.Diagnostics(endpoint, err),
 		Err:            err,
 	}
+}
+
+// failureClassification decides what a failed call to the peer means. The
+// order is the contract: a rejected session setup is a shape problem on the
+// wire and is decided before every heuristic below, so no message text can
+// ever present it as a provider authentication failure.
+func failureClassification(phase string, err error) (code, message, model string) {
+	code, message = providerfailure.DefaultClassification(phase, err)
+	errText := err.Error()
+	lower := strings.ToLower(errText)
+	switch {
+	case isSessionSetupRejection(phase, err):
+		return providerfailure.AgentSetupRejected, "the agent rejected the session setup parameters", ""
+	case strings.Contains(lower, "does not advertise additionaldirectories"):
+		return providerfailure.AdditionalDirectoriesUnsupported, "agent does not support the requested additional directories", ""
+	case strings.Contains(lower, "directory not authorized") || strings.Contains(lower, "workspace not trusted") || strings.Contains(lower, "untrusted workspace"):
+		return providerfailure.WorkspaceRejected, "provider refused the requested workspace; complete the provider trust flow", ""
+	case zedacp.IsAuthenticationRequired(err):
+		// ACP v2's structured signal, checked before the text heuristics.
+		return providerfailure.AuthMismatch, "the agent requires authentication before this request", ""
+	case isModelUnavailableError(err):
+		return providerfailure.ModelUnavailable, "configured provider model is unavailable through the selected adapter", extractBacktickModel(errText)
+	case isToolPermissionDenial(lower):
+		return providerfailure.ProviderToolPermissionDenied, "provider aborted the turn after a tool permission was denied", ""
+	case isProviderAuthError(lower):
+		return providerfailure.AuthMismatch, "provider authentication failed or does not match the selected adapter", ""
+	}
+	return code, message, ""
 }
 
 func modelErrorMessage(err error) string {
@@ -72,6 +75,19 @@ func annotateProviderFailureAgent(err error, agentID string) error {
 	next := *failure
 	next.AgentID = agentID
 	return &next
+}
+
+// isSessionSetupRejection reports a peer that answered a session setup call
+// with an invalid-parameters rejection: the shape Matrix sent did not match
+// what that agent accepts.
+func isSessionSetupRejection(phase string, err error) bool {
+	switch phase {
+	case "session/new", "session/load", "session/resume":
+	default:
+		return false
+	}
+	var rpcErr *zedacp.RPCError
+	return errors.As(err, &rpcErr) && rpcErr != nil && rpcErr.Code == zedacp.ErrCodeInvalidParams
 }
 
 func isModelUnavailableError(err error) bool {

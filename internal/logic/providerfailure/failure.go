@@ -16,8 +16,13 @@ import (
 )
 
 const (
-	ModelUnavailable                 = "provider_model_unavailable"
-	AuthMismatch                     = "provider_auth_mismatch"
+	ModelUnavailable = "provider_model_unavailable"
+	AuthMismatch     = "provider_auth_mismatch"
+	// AgentSetupRejected reports a peer that refused the session setup
+	// parameters: the request was malformed for that agent, not an
+	// authentication failure and not a provider outage. The remedy is the
+	// session shape, not a login.
+	AgentSetupRejected               = "agent_setup_rejected"
 	PreflightFailed                  = "agent_preflight_failed"
 	RuntimeFailed                    = "provider_runtime_failed"
 	APIError                         = "provider_api_error"

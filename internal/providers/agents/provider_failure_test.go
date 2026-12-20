@@ -103,3 +103,16 @@ func TestAnnotateProviderFailureAgentKeepsExistingAgent(t *testing.T) {
 		t.Fatalf("expected existing agent to be retained, got %+v", failure)
 	}
 }
+
+func TestSessionSetupRejectionIsNeverProviderAuthentication(t *testing.T) {
+	rejected := &zedacp.RPCError{Code: zedacp.ErrCodeInvalidParams, Message: "data did not match any variant of untagged enum McpServer"}
+	failure, ok := providerfailure.As(classifyProviderFailure("brokk", middleware.ProtocolEndpoint{Kind: "acp"}, "session/new", rejected))
+	if !ok || failure.Code != providerfailure.AgentSetupRejected {
+		t.Fatalf("a rejected session setup must be an ACP setup failure, got %+v", failure)
+	}
+	authMarked := &zedacp.RPCError{Code: zedacp.ErrCodeInvalidParams, Message: "invalid params", Data: map[string]any{"auth_required": true}}
+	failure, ok = providerfailure.As(classifyProviderFailure("brokk", middleware.ProtocolEndpoint{Kind: "acp"}, "session/new", authMarked))
+	if !ok || failure.Code != providerfailure.AgentSetupRejected {
+		t.Fatalf("even auth-marked text must not present a rejected setup as authentication, got %+v", failure)
+	}
+}

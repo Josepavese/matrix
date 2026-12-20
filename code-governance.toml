@@ -403,7 +403,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
 # 2026-12-09: the one-shot credential client teardown and strict resume
 # (issue #39). Measured 6520.
-"internal/providers/agents" = 6577
+"internal/providers/agents" = 6589
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -470,7 +470,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # gate and digest-only evidence (issue #34). Measured 2942.
 # 2026-12-09: the run authority registry and MCP binding request surface
 # (issue #38). Measured 3041.
-"internal/providers/runapi" = 3068
+"internal/providers/runapi" = 3070
 # 2026-12-07: the mock peer invokes a real launcher with constant argv to prove
 # the caller-reference delivery contract against a wire peer.
 # 2026-12-07: the mock reports a refused terminal verbatim instead of dropping
@@ -528,7 +528,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: subagent announcement routing and attribution (issue #37).
 # Measured 2725.
 # 2026-12-09: the wire-decoded subagent capabilities field. Measured 2729.
-"pkg/zedacp" = 2775
+"pkg/zedacp" = 2780
 
 [file_overrides]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher
@@ -579,7 +579,7 @@ exclude_dirs = ["vendor", "tests/mocks"]
 "internal/logic/agentmgr/supervisor.go" = 336
 "internal/providers/runapi/runs.go" = 321
 # 2026-12-09: the subagent parent binding (issue #37). Measured 515.
-"pkg/zedacp/client.go" = 526
+"pkg/zedacp/client.go" = 529
 # 2026-09-23: AuthMethod carries methodId alongside id, because protocol version 2
 # renamed the identifier field and reading one name loses every method of the other.
 # 2026-09-23: InitializeRequest marshals the parameter names of the generation it

@@ -30,6 +30,12 @@ type McpServerConfig struct {
 	Env     []EnvVar `json:"env,omitempty"`
 	URL     string   `json:"url,omitempty"`
 	Headers []Header `json:"headers,omitempty"`
+	// ProtocolVersion is the negotiated ACP generation this server is shaped
+	// for, filled by the client before the request goes out. Generation 2
+	// names the stdio transport in the type field - its session setup is a
+	// tagged enum - while generation 1 leaves the field out, where stdio is
+	// the absence of an http or sse type.
+	ProtocolVersion int `json:"-"`
 }
 
 func (c McpServerConfig) MarshalJSON() ([]byte, error) {
@@ -40,6 +46,9 @@ func (c McpServerConfig) MarshalJSON() ([]byte, error) {
 		out["url"] = c.URL
 		out["headers"] = nonNil(c.Headers)
 	case "", "stdio":
+		if c.ProtocolVersion >= 2 {
+			out["type"] = "stdio"
+		}
 		out["command"] = c.Command
 		out["args"] = nonNil(c.Args)
 		out["env"] = nonNil(c.Env)
@@ -47,6 +56,15 @@ func (c McpServerConfig) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("unsupported ACP MCP transport %q", c.Type)
 	}
 	return json.Marshal(out)
+}
+
+// shapeMCPServers stamps the negotiated generation on every server, so each
+// one is serialized in the shape its protocol version defines.
+func shapeMCPServers(servers []McpServerConfig, version int) []McpServerConfig {
+	for i := range servers {
+		servers[i].ProtocolVersion = version
+	}
+	return servers
 }
 
 // nonNil emits an empty slice where a nil one was supplied, because these

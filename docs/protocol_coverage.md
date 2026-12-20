@@ -425,6 +425,15 @@ socket with the wrong peer identity. The guest executable is bound to the
 selected generation on every strict path: the frozen inventory for pinned
 installs, the published store manifest for `matrix install --store` installs -
 absent evidence, including a missing launcher, refuses before ACP startup.
+An ACP MCP server is serialized in the shape its negotiated generation
+defines: generation 2 names the stdio transport in the `type` field, where the
+session setup is a tagged enum, and generation 1 leaves the field out, where
+stdio is the absence of an http or sse type. A peer that rejects the session
+setup parameters - a session/new, load or resume call answered with an
+invalid-parameters error - is reported as an ACP setup failure
+(`agent_setup_rejected`), decided before every authentication heuristic, so a
+rejected shape is never presented as a provider authentication problem.
+
 The image behind a run is one full content digest in either engine form -
 the docker-style `sha256:<hex>` or the bare 64-hex native podman ID - and a
 short or ambiguous identifier is refused. Bind mounts are non-recursive with
