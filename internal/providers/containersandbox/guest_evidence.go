@@ -120,7 +120,9 @@ func scanGuestArchive(stream io.Reader, limit int64) (guestArchive, error) {
 			continue
 		}
 		archive.entries++
-		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
+		// The reader already normalizes the legacy regular type and the
+		// trailing-slash directory form, so a regular file is TypeReg here.
+		if header.Typeflag != tar.TypeReg {
 			continue
 		}
 		archive.regular++

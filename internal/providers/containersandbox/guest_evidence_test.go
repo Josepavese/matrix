@@ -19,13 +19,17 @@ func guestEvidenceStream(t *testing.T, headers ...*tar.Header) []byte {
 	var buffer bytes.Buffer
 	writer := tar.NewWriter(&buffer)
 	for _, header := range headers {
-		if header.Size == 0 && header.Typeflag == tar.TypeReg {
+		// legacyRegular is the pre-1.1 regular-file type byte, which the
+		// reader normalizes; the fixture writes it without naming the
+		// deprecated constant.
+		const legacyRegular = '\x00'
+		if header.Size == 0 && (header.Typeflag == tar.TypeReg || header.Typeflag == legacyRegular) {
 			header.Size = int64(len(guestEvidencePayload))
 		}
 		if err := writer.WriteHeader(header); err != nil {
 			t.Fatal(err)
 		}
-		if header.Typeflag == tar.TypeReg {
+		if header.Typeflag == tar.TypeReg || header.Typeflag == legacyRegular {
 			if _, err := writer.Write([]byte(guestEvidencePayload)); err != nil {
 				t.Fatal(err)
 			}
@@ -143,5 +147,20 @@ func TestGuestEvidenceRefusesContentBeyondTheBound(t *testing.T) {
 	stream := guestEvidenceStream(t, regularGuestFile("dsh-acp"))
 	if _, err := scanGuestArchive(bytes.NewReader(stream), int64(len(guestEvidencePayload)-1)); !errors.Is(err, errGuestEvidenceTooLarge) {
 		t.Fatalf("content beyond the bound must be refused, got %v", err)
+	}
+}
+
+// TestGuestEvidenceAdmitsTheLegacyRegularEntry keeps the normalization the
+// reader performs visible: an archive written with the legacy regular type
+// byte is the same regular file, and its content is what gets hashed.
+func TestGuestEvidenceAdmitsTheLegacyRegularEntry(t *testing.T) {
+	stream := guestEvidenceStream(t, &tar.Header{Name: "dsh-acp", Typeflag: '\x00', Mode: 0o755})
+	digest, err := guestEvidenceDigest(t, stream, "/opt/agent/dsh-acp")
+	if err != nil {
+		t.Fatalf("a legacy regular entry is a regular file: %v", err)
+	}
+	sum := sha256.Sum256([]byte(guestEvidencePayload))
+	if digest != hex.EncodeToString(sum[:]) {
+		t.Fatalf("the legacy entry produced %s", digest)
 	}
 }
