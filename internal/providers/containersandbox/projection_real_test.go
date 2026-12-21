@@ -2,8 +2,6 @@ package containersandbox
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,30 +80,37 @@ func TestSmokeRealRuntimeFileMountIsReadableInTheGuest(t *testing.T) {
 	}
 }
 
-// TestSmokeRealGuestEvidenceBindsTheStoreGeneration is issue #44's mechanism:
-// the guest executable is hashed before the run and bound to the approved
-// identity - absent or mismatched evidence refuses the container.
+// TestSmokeRealGuestEvidenceBindsTheStoreGeneration is issue #44's mechanism
+// as issue #52 corrected it: the guest executable's content is hashed before
+// the run and bound to the approved identity - an absent, non-regular or
+// mismatched identity refuses the container. The approved digest is measured
+// inside the guest, so an archive envelope could never satisfy it, and the
+// file is larger than any response bound a caller might apply.
 func TestSmokeRealGuestEvidenceBindsTheStoreGeneration(t *testing.T) {
 	engine := os.Getenv("MATRIX_REAL_CONTAINER_ENGINE")
 	if engine == "" {
 		t.Skip("set MATRIX_REAL_CONTAINER_ENGINE for a real guest evidence proof")
 	}
+	const launcher = "/usr/lib/x86_64-linux-gnu/libc.so.6"
 	workspace, state := t.TempDir(), t.TempDir()
-	// The approved identity of a file the image really carries.
 	probe, err := Start(context.Background(), Launch{
 		Policy: testPolicy(engine, state), Workspace: workspace, Identity: "evidence-probe",
-		Command: "/bin/sh", Args: []string{"-c", "sleep 2"},
+		Command: "/bin/sh", Args: []string{"-c", "sleep 10"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer probe.Close()
-	raw, err := engineCommand(context.Background(), probe.engine, childenv.Environment(), "cp", probe.name+":/etc/os-release", "-")
+	// The approved identity, measured by the guest itself on its own file.
+	measured, err := engineCommand(context.Background(), probe.engine, childenv.Environment(), "exec", probe.name, "sha256sum", launcher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(raw)
-	approved := hex.EncodeToString(sum[:])
+	fields := strings.Fields(string(measured))
+	if len(fields) == 0 {
+		t.Fatal("the guest did not report a digest")
+	}
+	approved := fields[0]
 
 	start := func(evidence []GuestFileEvidence) error {
 		workspace, state := t.TempDir(), t.TempDir()
@@ -120,17 +125,27 @@ func TestSmokeRealGuestEvidenceBindsTheStoreGeneration(t *testing.T) {
 		return transport.Close()
 	}
 
-	// The approved identity passes.
-	if err := start([]GuestFileEvidence{{Path: "/etc/os-release", SHA256: approved}}); err != nil {
+	// An exact copy of the approved regular file passes.
+	if err := start([]GuestFileEvidence{{Path: launcher, SHA256: approved}}); err != nil {
 		t.Fatalf("the approved guest identity must pass: %v", err)
 	}
 	// A mismatched identity refuses the container.
-	if err := start([]GuestFileEvidence{{Path: "/etc/os-release", SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}}); err == nil {
+	if err := start([]GuestFileEvidence{{Path: launcher, SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}}); err == nil {
 		t.Fatal("a mismatched guest identity must refuse")
 	}
 	// Absent evidence refuses too - the guest carries no approved file.
 	if err := start([]GuestFileEvidence{{Path: "/etc/matrix-not-present", SHA256: approved}}); err == nil {
 		t.Fatal("absent guest evidence must refuse")
+	}
+	// A symlink is not the approved regular file, whatever it points at.
+	err = start([]GuestFileEvidence{{Path: "/etc/os-release", SHA256: approved}})
+	if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("a symlinked guest path must refuse as not a regular file, got %v", err)
+	}
+	// Neither is a directory.
+	err = start([]GuestFileEvidence{{Path: "/usr/lib", SHA256: approved}})
+	if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("a directory guest path must refuse as not a regular file, got %v", err)
 	}
 }
 

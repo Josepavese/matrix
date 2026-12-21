@@ -325,7 +325,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-04: the publisher forwards issue #30's optional metadata policy through
 # the existing registry resolution and store transaction.
 "internal/logic/agentmgr" = 2213
-"internal/providers/containersandbox" = 823
+# 2026-12-21: issue #52 reads guest evidence as the archive the engine's copy
+# stream carries - one regular file, hashed as it streams - instead of hashing
+# the transport envelope under a 64 KiB response bound. Measured 920.
+"internal/providers/containersandbox" = 920
 # 2026-07-22: ACP message identity and structured final/progress projection add
 # lossless messageId/phase handling without provider-text heuristics. 2026-07-19:
 # stable ACP v1.19 and A2A v1.0.1 coverage expansion adds

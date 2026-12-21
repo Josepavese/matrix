@@ -425,6 +425,10 @@ socket with the wrong peer identity. The guest executable is bound to the
 selected generation on every strict path: the frozen inventory for pinned
 installs, the published store manifest for `matrix install --store` installs -
 absent evidence, including a missing launcher, refuses before ACP startup.
+The guest side of that binding reads the engine's copy stream for what it is -
+a tar archive - and hashes the content of the single regular file it carries,
+as it streams: an absent path, a symlink, a directory, a link or a second file
+refuses with its own named reason, and no response bound truncates a launcher.
 An ACP MCP server is serialized in the shape its negotiated generation
 defines: generation 2 names the stdio transport in the `type` field, where the
 session setup is a tagged enum, and generation 1 leaves the field out, where

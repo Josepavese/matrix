@@ -5,8 +5,6 @@ package containersandbox
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -144,17 +142,16 @@ func prepare(ctx context.Context, launch Launch) (*Transport, error) {
 }
 
 // verifyGuestEvidence binds the guest to the approved identities before any
-// prompt: each named guest file is read out of the container and hashed on the
-// host, and an absent or mismatched identity refuses the container. The read
+// prompt: the content of each named guest file is hashed on the host, and an
+// absent, non-regular or mismatched identity refuses the container. The read
 // needs no tooling inside the guest and returns no content to any channel.
 func verifyGuestEvidence(ctx context.Context, engine, name string, evidence []GuestFileEvidence) error {
 	for _, want := range evidence {
-		output, err := engineCommand(ctx, engine, childenv.Environment(), "cp", name+":"+want.Path, "-")
+		digest, err := guestFileDigest(ctx, engine, name, want.Path)
 		if err != nil {
-			return fmt.Errorf("sandbox guest evidence absent for %s", filepath.Base(want.Path))
+			return err
 		}
-		sum := sha256.Sum256(output)
-		if hex.EncodeToString(sum[:]) != strings.ToLower(strings.TrimSpace(want.SHA256)) {
+		if digest != strings.ToLower(strings.TrimSpace(want.SHA256)) {
 			return fmt.Errorf("sandbox guest evidence mismatch for %s: the guest file is not the approved one", filepath.Base(want.Path))
 		}
 	}
