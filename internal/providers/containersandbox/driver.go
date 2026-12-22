@@ -175,10 +175,47 @@ func (t *Transport) Close() error {
 	return t.err
 }
 
+// The engine phases have different lawful durations. Creation is the one that
+// carries a rootless engine's cold preparation of the image's per-UID storage,
+// which for a full-size artifact takes minutes; every other phase is a cheap
+// engine read and stays short.
+const (
+	engineCommandTimeout = 15 * time.Second
+	engineCreateTimeout  = 5 * time.Minute
+)
+
+// engineDeadline is the deadline of one engine phase.
+func engineDeadline(args []string) time.Duration {
+	if len(args) > 0 && args[0] == "create" {
+		return engineCreateTimeout
+	}
+	return engineCommandTimeout
+}
+
+// engineFailure names what ended an engine call, so a lawful cold preparation
+// that outlived its deadline is never reported as a rejected engine option:
+// the caller's own cancellation, this phase's deadline and the engine's own
+// refusal are three different results.
+func engineFailure(args []string, parentErr, runErr error, deadline time.Duration) error {
+	phase := "engine"
+	if len(args) > 0 {
+		phase = args[0]
+	}
+	switch {
+	case parentErr != nil:
+		return fmt.Errorf("sandbox engine operation cancelled (%s)", phase)
+	case errors.Is(runErr, context.DeadlineExceeded):
+		return fmt.Errorf("sandbox engine %s exceeded its %s deadline; a cold rootless engine prepares the image's per-UID storage on create", phase, deadline)
+	default:
+		return fmt.Errorf("sandbox engine operation failed (%s)", phase)
+	}
+}
+
 func engineCommand(ctx context.Context, engine string, env []string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	deadline := engineDeadline(args)
+	runCtx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, engine, args...)
+	cmd := exec.CommandContext(runCtx, engine, args...)
 	cmd.Env = env
 	cmd.WaitDelay = time.Second
 	// No daemon error bodies, env values, image diagnostics or credentials are
@@ -187,7 +224,7 @@ func engineCommand(ctx context.Context, engine string, env []string, args ...str
 	cmd.Stdout = output
 	err := cmd.Run()
 	if err != nil {
-		return nil, fmt.Errorf("sandbox engine operation failed (%s)", args[0])
+		return nil, engineFailure(args, ctx.Err(), runCtx.Err(), deadline)
 	}
 	if output.overflow {
 		return nil, fmt.Errorf("sandbox engine response exceeds limit")

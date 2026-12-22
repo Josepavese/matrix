@@ -328,7 +328,10 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-21: issue #52 reads guest evidence as the archive the engine's copy
 # stream carries - one regular file, hashed as it streams - instead of hashing
 # the transport envelope under a 64 KiB response bound. Measured 920.
-"internal/providers/containersandbox" = 920
+# 2026-12-22: issue #53 gives container creation its own deadline - a cold
+# rootless engine prepares the image's per-UID storage there - and a
+# phase-specific timeout result. Measured 945.
+"internal/providers/containersandbox" = 945
 # 2026-07-22: ACP message identity and structured final/progress projection add
 # lossless messageId/phase handling without provider-text heuristics. 2026-07-19:
 # stable ACP v1.19 and A2A v1.0.1 coverage expansion adds

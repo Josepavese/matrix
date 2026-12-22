@@ -425,6 +425,12 @@ socket with the wrong peer identity. The guest executable is bound to the
 selected generation on every strict path: the frozen inventory for pinned
 installs, the published store manifest for `matrix install --store` installs -
 absent evidence, including a missing launcher, refuses before ACP startup.
+Engine phases carry their own deadlines: container creation is where a
+rootless engine prepares the image's per-UID storage, so it is bounded at five
+minutes, while every other phase stays a cheap read at fifteen seconds. A call
+that outlives its own deadline reports that phase's deadline and the work it
+waited for; the engine's own refusal still reports an operation failure, and the
+caller's cancellation still ends the call and retires the container.
 The guest side of that binding reads the engine's copy stream for what it is -
 a tar archive - and hashes the content of the single regular file it carries,
 as it streams: an absent path, a symlink, a directory, a link or a second file
