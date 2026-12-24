@@ -42,7 +42,6 @@ type (
 	acpSessionInfo                      = zedacp.SessionInfo
 	acpSetConfigOptionRequest           = zedacp.SetSessionConfigOptionRequest
 	acpSetConfigOptionResponse          = zedacp.SetSessionConfigOptionResponse
-	acpInitialSessionConfigOption       = zedacp.InitialSessionConfigOption
 	acpSessionOptionsRequest            = zedacp.SessionOptionsRequest
 	acpSessionOptionsResponse           = zedacp.SessionOptionsResponse
 	acpSetSessionTitleRequest           = zedacp.SetSessionTitleRequest
