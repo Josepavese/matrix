@@ -22,21 +22,25 @@ func acpSessionCapabilities(resp *acpInitializeResponse) middleware.Conversation
 	additionalDirectories := surface.AdditionalDirectories
 	systemPrompt := surface.SystemPrompt
 	systemPromptOverride := surface.SystemPromptOverride
+	options := surface.Options
+	title := surface.Title
 	return middleware.ConversationSessionCapabilities{
 		List:                  list,
 		Load:                  load,
 		Cancel:                true,
 		Close:                 closeSession,
 		Delete:                deleteSession,
-		InfoUpdate:            list,
+		InfoUpdate:            true,
 		Resume:                resume,
 		Fork:                  fork,
 		AdditionalDirectories: additionalDirectories,
 		SystemPrompt:          systemPrompt,
 		SystemPromptOverride:  systemPromptOverride,
+		Options:               options,
+		Title:                 title,
 		Details: map[string]middleware.CapabilityDescriptor{
 			"list":                   acpCapability("list", list, "stable", "zed_acp_session_list_rfd"),
-			"info_update":            acpCapability("info_update", list, "stable", "zed_acp_session_info_update"),
+			"info_update":            acpCapability("info_update", true, "stable", "zed_acp_session_info_update"),
 			"load":                   acpCapability("load", load, "stable", "zed_acp_schema_loadSession"),
 			"cancel":                 acpCapability("cancel", true, "stable", "zed_acp_schema_session_cancel"),
 			"close":                  acpCapability("close", closeSession, "stable", "zed_acp_schema_session_close"),
@@ -45,6 +49,8 @@ func acpSessionCapabilities(resp *acpInitializeResponse) middleware.Conversation
 			"fork":                   acpForkCapability(fork),
 			"additional_directories": acpCapability("additional_directories", additionalDirectories, "stable", "zed_acp_v1_session_additional_directories"),
 			"system_prompt":          acpCapability("system_prompt", systemPrompt, "stable", "zed_acp_v1_session_system_prompt"),
+			"options":                acpCapability("options", options, "stable", "zed_acp_schema_session_options"),
+			"title":                  acpCapability("title", title, "stable", "zed_acp_schema_session_title"),
 		},
 	}
 }

@@ -226,18 +226,9 @@ type ConversationSessionCapabilities struct {
 	// separately advertised replacement mode.
 	SystemPrompt         bool
 	SystemPromptOverride bool
-	Details              map[string]CapabilityDescriptor
-}
-
-// ConversationSessionControl is an optional interface implemented by protocol clients
-// that can enumerate, import or delete/cancel remote sessions/tasks.
-type ConversationSessionControl interface {
-	SessionCapabilities() ConversationSessionCapabilities
-	ListRemoteSessions(ctx context.Context) ([]RemoteSessionInfo, error)
-	GetRemoteSession(ctx context.Context, remoteSessionID string) (RemoteSessionInfo, error)
-	CancelRemoteSession(ctx context.Context, remoteSessionID string) error
-	CloseRemoteSession(ctx context.Context, remoteSessionID string) error
-	DeleteRemoteSession(ctx context.Context, remoteSessionID string) error
+	// Options and Title report the stable option query and title surfaces.
+	Options, Title bool
+	Details        map[string]CapabilityDescriptor
 }
 
 // SessionMaterializeRequest asks a provider client to allocate a real remote

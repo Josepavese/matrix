@@ -188,7 +188,13 @@ func (p *acpV2Peer) handleSessionRequest(req jsonRPCRequest) jsonRPCResponse {
 		resp.Result = json.RawMessage(`{"sessionId": "mock-session-id"}`)
 	case "session/list":
 		p.record("request", req.Method, nil)
-		resp.Result = json.RawMessage(`{"sessions": [{"sessionId": "mock-session-id", "title": "mock session"}]}`)
+		resp.Result = mockSessionListResult()
+	case "session/options":
+		p.record("request", req.Method, nil)
+		return handleMockSessionOptions(req)
+	case "session/set_title":
+		p.record("request", req.Method, nil)
+		return handleMockSetSessionTitle(req)
 	case "session/resume", "session/close":
 		p.record("request", req.Method, nil)
 		resp.Result = json.RawMessage(`{}`)
@@ -292,7 +298,10 @@ func (p *acpV2Peer) initializeResult() json.RawMessage {
 			// The baseline session methods v2 makes implicit in this object:
 			// session/new, session/list, session/resume, session/close,
 			// session/prompt, session/cancel and session/update.
-			"session": map[string]interface{}{},
+			"session": map[string]interface{}{
+				"options": map[string]interface{}{},
+				"title":   map[string]interface{}{},
+			},
 			// The stabilized authentication status surface of beta.5.
 			"auth": map[string]interface{}{"status": map[string]interface{}{}},
 		},

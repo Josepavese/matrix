@@ -1,6 +1,6 @@
 # Matrix Zed ACP Compliance Notes
 
-Last reviewed: 2026-11-28 against stable ACP v1 schema `schema-v1.35.0` and ACP v2 Preview `schema-v2.0.0-beta.4`.
+Last reviewed: 2026-12-24 against stable ACP v1 schema `schema-v1.39.1` and ACP v2 Preview `schema-v2.0.0-beta.9`.
 
 Matrix follows the Zed Agent Client Protocol documented at
 https://agentclientprotocol.com/protocol/overview. The current
@@ -26,8 +26,9 @@ The ACP package and adapter cover the stable v1 communication and session lifecy
 
 - initialization, agent-owned authentication, and capability-gated logout;
 - session new/load/resume/list/delete/close, prompt/cancel, mode and config
-  selection;
-- session updates and permission requests;
+  selection, plus capability-gated `session/options` and `session/set_title`;
+- session updates (including `session_info_update` titles in both generations)
+  and permission requests;
 - filesystem reads/writes;
 - terminal create/output/wait/kill/release;
 - JSON-RPC request cancellation;

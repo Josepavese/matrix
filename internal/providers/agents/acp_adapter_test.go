@@ -157,6 +157,8 @@ type pagedListACPClient struct {
 	setModelErr        error
 	setModelErrors     map[string]error
 	setModelReqs       []string
+	sessionOptionsReq  *acpSessionOptionsRequest
+	sessionTitleReq    *acpSetSessionTitleRequest
 }
 
 func (c *pagedListACPClient) Context() context.Context            { return c.ctx }
@@ -208,6 +210,16 @@ func (c *pagedListACPClient) ListSessionsWithRequest(_ context.Context, req acpL
 	return &acpListSessionsResponse{
 		Sessions: []acpSessionInfo{{SessionID: "two", Title: "Two"}},
 	}, nil
+}
+
+func (c *pagedListACPClient) SessionOptions(_ context.Context, req acpSessionOptionsRequest) (*acpSessionOptionsResponse, error) {
+	c.sessionOptionsReq = &req
+	return &acpSessionOptionsResponse{}, nil
+}
+
+func (c *pagedListACPClient) SetSessionTitle(_ context.Context, req acpSetSessionTitleRequest) (*acpSetSessionTitleResponse, error) {
+	c.sessionTitleReq = &req
+	return &acpSetSessionTitleResponse{Title: req.Title}, nil
 }
 
 func TestAttachExistingSessionReportsListFailureButResumesExactID(t *testing.T) {

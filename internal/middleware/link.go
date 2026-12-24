@@ -228,6 +228,7 @@ type SessionActionResult struct {
 	Capabilities    *ProviderCapabilityReport   `json:"capabilities,omitempty"`
 	Fork            *SessionForkResult          `json:"fork,omitempty"`
 	Reconcile       *AgentClientReconcileResult `json:"reconcile,omitempty"`
+	SessionOptions  *SessionOptionsSnapshot     `json:"session_options,omitempty"`
 }
 
 // WorkspaceActionRequest is the typed, channel-neutral request envelope for workspace control.

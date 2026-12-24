@@ -65,6 +65,12 @@ func (c *attestationACPClient) ListSessions(context.Context) (*acpListSessionsRe
 func (c *attestationACPClient) ListSessionsWithRequest(context.Context, acpListSessionsRequest) (*acpListSessionsResponse, error) {
 	return &acpListSessionsResponse{}, nil
 }
+func (c *attestationACPClient) SessionOptions(context.Context, acpSessionOptionsRequest) (*acpSessionOptionsResponse, error) {
+	return &acpSessionOptionsResponse{}, nil
+}
+func (c *attestationACPClient) SetSessionTitle(_ context.Context, req acpSetSessionTitleRequest) (*acpSetSessionTitleResponse, error) {
+	return &acpSetSessionTitleResponse{Title: req.Title}, nil
+}
 func (c *attestationACPClient) CancelSession(context.Context, string) error { return nil }
 func (c *attestationACPClient) CloseSession(context.Context, string) error  { return nil }
 func (c *attestationACPClient) DeleteSession(context.Context, string) error { return nil }

@@ -1,30 +1,44 @@
 # Matrix Zed ACP Protocol Tracking
 
-Last checked: 2026-12-08.
+Last checked: 2026-12-24.
 
 The combined ACP/A2A feature matrix and exact upstream revisions live in
 [`protocol_coverage.md`](protocol_coverage.md). This file records ACP-specific
 drift decisions.
 
-## Freshness check (2026-12-08)
+## Freshness check (2026-12-24)
 
-Upstream moved on 2026-12-07: `schema-v1.35.0 -> schema-v1.36.1` and
-`schema-v2.0.0-beta.4 -> schema-v2.0.0-beta.5`. The method-set delta is
-exactly the authentication-status surface — `auth/status` (agent method),
-`auth/status_update` (client notification) and the agent `auth.status`
-capability — stabilized into the default schemas of both generations with one
-wire shape. Two more changes carry no Matrix wire surface: the `speed`
-session config-option category moved from preview to the default schema (our
-config-option categories are pass-through), and the unstable `quota/status`
-pair (`unstable_quota`) is new but not stabilized, so it is not adopted.
+Upstream moved from `schema-v1.36.1` to `schema-v1.39.1` and from
+`schema-v2.0.0-beta.5` to `schema-v2.0.0-beta.9` (2026-12-22). The cumulative
+method-set delta is the stable session-title and session-option surface in
+both generations:
 
-Matrix adapts the stabilized surface: the client queries `auth/status` only
-behind the capability gate and normalizes unrecognized states to `unknown`,
-the notification is recognized and logged by state only, and `matrix agent
-doctor` reports `provider_auth_status` with the display-safe account fields
-(`label`, `description`, `active`); `name`, `email` and `organization` are
-never logged or exported, as the schema requires. The mock peer advertises
-and answers the method so the in-repo conformance surface stays current.
+- `sessionCapabilities.title` / v2 `session.title`, `session/set_title`, and
+  session titles in `session/list` and `session_info_update`
+  (`schema-v1.37.0`);
+- `sessionCapabilities.options` / v2 `session.options`, the read-only
+  `session/options` snapshot, and the `configOptions` array on session setup
+  requests (`session/new`, `session/load`, `session/resume`, and the v2
+  `session/fork`) (`schema-v1.39.0`);
+- `schema-v1.39.1`/beta.9 are documentation clarifications and request
+  validation clarifications, with no additional method name.
+
+Matrix adopts these surfaces in both generations: `pkg/zedacp` models the
+capabilities, the setup-request `configOptions` entries with client-side
+validation, `session/options` and `session/set_title`; the ACP adapter maps
+the capability gates, reports `session/options` and `session/set_title` in
+the live capability report (stable on v1, `draft` on v2), applies
+`session_info_update` titles on v1 as well as v2, and exposes neutral title
+and option-query operations. The session core exposes `/session title` and
+`/session options` (also through `/v1/session-actions` as `title` and
+`options`). The mock peer advertises and answers both methods so the in-repo
+conformance surface stays current.
+
+Not adopted because still unstable: session rewind, quota status/updates and
+token usage. The previous snapshot's authentication-status surface remains
+implemented (capability-gated `auth/status`, `auth/status_update`, and
+`matrix agent doctor`'s display-safe `provider_auth_status`); the unsafe
+account fields are never exported.
 
 One pre-existing item the method-set diff surfaced, unchanged upstream and
 outside this delta: `elicitation/complete` (the notification an agent sends
@@ -44,7 +58,7 @@ connection requests `protocolVersion: 2` and falls back to `1` only when the
 agent refuses the number, and the per-agent `matrix agent protocol-version`
 pin remains the explicit rollback. Nothing stronger is justified today:
 
-- upstream v2 is still a preview (`v2.0.0-beta.5`); the stable wire protocol
+- upstream v2 is still a preview (`v2.0.0-beta.9`); the stable wire protocol
   is still `1`, and this very release cycle stabilized a v1 feature, so v1 is
   an actively evolving baseline, not a legacy to push off;
 - the two real conforming v2 peers observed (Codex ACP, Claude Agent ACP) work,

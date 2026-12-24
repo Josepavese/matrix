@@ -3,7 +3,7 @@ package agents
 import "github.com/Josepavese/matrix/internal/middleware"
 
 func (o *simpleObserver) applySessionInfoPatch(u acpSessionUpdate) {
-	if o.version < 2 || u.SessionUpdate != "session_info_update" {
+	if u.SessionUpdate != "session_info_update" {
 		return
 	}
 	o.mu.Lock()

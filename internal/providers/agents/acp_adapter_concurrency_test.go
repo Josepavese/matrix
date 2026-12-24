@@ -57,6 +57,12 @@ func (c *blockingACPClient) ListSessions(context.Context) (*acpListSessionsRespo
 func (c *blockingACPClient) ListSessionsWithRequest(context.Context, acpListSessionsRequest) (*acpListSessionsResponse, error) {
 	return &acpListSessionsResponse{}, nil
 }
+func (c *blockingACPClient) SessionOptions(context.Context, acpSessionOptionsRequest) (*acpSessionOptionsResponse, error) {
+	return &acpSessionOptionsResponse{}, nil
+}
+func (c *blockingACPClient) SetSessionTitle(_ context.Context, req acpSetSessionTitleRequest) (*acpSetSessionTitleResponse, error) {
+	return &acpSetSessionTitleResponse{Title: req.Title}, nil
+}
 func (c *blockingACPClient) CancelSession(context.Context, string) error { return nil }
 func (c *blockingACPClient) CloseSession(context.Context, string) error  { return nil }
 func (c *blockingACPClient) DeleteSession(context.Context, string) error { return nil }

@@ -221,7 +221,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # #34). Measured 5954.
 # 2026-12-09: the MCP binding fields carried through turn routing (issue #38).
 # Measured 5956.
-"internal/logic/session" = 5990
+# 2026-12-24: neutral session title and read-only options actions.
+# Measured 6122; file, function and branch budgets remain unchanged.
+"internal/logic/session" = 6122
 # 2026-07-19: stable ACP v1.19/A2A v1.0.1 protocol-neutral request and
 # capability surfaces; retired credential models were deleted.
 # 2026-09-24: provider-neutral remote session identity carries verification
@@ -255,7 +257,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the subagent projection thought types (issue #37). Measured 1484.
 # 2026-12-09: the MCP binding fields on the request and turn contracts
 # (issue #38). Measured 1490.
-"internal/middleware" = 1516
+# 2026-12-24: neutral session title/options capability and control contracts.
+# Measured 1541; file, function and branch budgets remain unchanged.
+"internal/middleware" = 1541
 # 2026-04-27: workspace timeline event recording split validation/persistence/state update.
 # 2026-10-01: closing ten externally-reported issues across five clusters -
 # outcome semantics, structured ACP error propagation, workspace and session
@@ -409,7 +413,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the MCP binding mount resolution (issue #38). Measured 6515.
 # 2026-12-09: the one-shot credential client teardown and strict resume
 # (issue #39). Measured 6520.
-"internal/providers/agents" = 6589
+# 2026-12-24: capability-gated ACP session options/titles and v1 info updates.
+# Measured 6707; file, function and parameter budgets remain unchanged.
+"internal/providers/agents" = 6707
 # 2026-05-04: run-level cleanup proofs reuse parent-covered fork_children and
 # avoid double-cleaning related fork sessions already proven by child/parent
 # subtree cleanup. Final resume cleanup scopes reconcile by run agent/workspace.
@@ -496,7 +502,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: the durable-session resume fixture (issue #39). Measured 1199.
 # 2026-12-09: the read-only action facts and load-mount recording (issues #40,
 # #41). Measured 1209.
-"cmd/mock-agent" = 1307
+# 2026-12-24: stable ACP session options/titles fixture methods and state.
+# Measured 1388; file, function and branch budgets remain unchanged.
+"cmd/mock-agent" = 1388
 # 2026-09-21: the Telegram channel gained the elicitation frontend — prompt
 # rendering, inline-keyboard building, callback routing, answer coercion and
 # session-to-chat correlation — split across focused files (elicitation.go,
@@ -534,7 +542,9 @@ exclude_dirs = ["vendor", "tests/mocks"]
 # 2026-12-09: subagent announcement routing and attribution (issue #37).
 # Measured 2725.
 # 2026-12-09: the wire-decoded subagent capabilities field. Measured 2729.
-"pkg/zedacp" = 2780
+# 2026-12-24: stable session options, initial config options and titles.
+# Measured 2894; file, function, parameter and branch budgets remain unchanged.
+"pkg/zedacp" = 2894
 
 [file_overrides]
 # 2026-12-08: the agent.credential_env pin wiring beside the terminal launcher

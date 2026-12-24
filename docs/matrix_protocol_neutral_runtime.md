@@ -253,7 +253,7 @@ Important distinction:
 `POST /v1/session-actions` accepts a typed action envelope:
 
 - `channel_id`: physical ingress identity or routing key
-- `action`: currently `cancel`, `delete`, `cleanup`, `switch`, `list`, `status`, `new`, `name`, `capabilities`, `fork`, `fork_status`, or `reconcile`
+- `action`: currently `cancel`, `delete`, `cleanup`, `switch`, `list`, `status`, `new`, `name`, `title`, `options`, `capabilities`, `fork`, `fork_status`, or `reconcile`
 - `target`: optional action operand
 - `workspace_id` or `workspace_path`: optional binding for new sessions
 - `ephemeral`: optional flag for temporary sessions
@@ -269,6 +269,8 @@ Current target semantics:
 - `cancel`, `delete`, `cleanup`, `switch`: local or remote session selector
 - `new`: requested agent id
 - `name`: alias for the active logical session
+- `title`: new title for the active logical session; the provider-normalized title is mirrored locally
+- `options`: optional agent id; read-only session option snapshot for the active workspace (or `workspace_path`)
 - `capabilities`: optional agent id; unknown agents return typed `agent_not_found`
 - `fork`: parent local or remote session selector; true provider fork only, never prompt replay
 - `fork_status`: async fork job id
@@ -290,7 +292,7 @@ Behavior:
 - `/session delete [target]` removes the local mirror and calls the closest remote lifecycle operation available
 - `cleanup` produces explicit proof fields: `clean`, `remote_deleted`, `remote_canceled`, `process_reaped`, `process_retained`, `process_retention_allowed`, `local_forgotten`, `remote_delete_unsupported`, optional `warnings`, and optional `failure_code`
 - `delete` and `cleanup` failures return typed JSON with `error.code` plus the `cleanup` proof whenever Matrix has cleanup state to report; lifecycle phase codes include `remote_delete`, `remote_close`, `remote_cancel`, `local_forget`, `local_status`, `process_reap`, and `process_reap_refs`
-- `/session new [agent]`, `/session name <alias>`, and `/session status` are exposed by the same typed session-action core used by HTTP and future channel adapters
+- `/session new [agent]`, `/session name <alias>`, `/session title <title>`, `/session options [agent]`, and `/session status` are exposed by the same typed session-action core used by HTTP and future channel adapters
 
 Defaulting:
 
@@ -373,19 +375,23 @@ Current behavior:
 - ACP remote sessions are enumerated through `session/list`, resumed through stable `session/resume` when advertised, and fall back to `session/load` when needed
 - ACP remote sessions can be closed when the provider advertises stable `sessionCapabilities.close`; Matrix uses this before `session/cancel` when `session/delete` is unavailable
 - ACP remote sessions can also be interrupted through `session/cancel`, which Matrix sends as a JSON-RPC notification
-- ACP lifecycle support is reported through a protocol-neutral capability model with `supported`, `status`, `stability`, and `source` for `list`, `info_update`, `load`, `cancel`, `close`, `delete`, `resume`, and `fork`
+- ACP lifecycle support is reported through a protocol-neutral capability model with `supported`, `status`, `stability`, and `source` for `list`, `info_update`, `load`, `cancel`, `close`, `delete`, `resume`, `fork`, `options`, and `title`
 - ACP session configuration prefers stable `configOptions` plus `session/set_config_option`; stable session modes are used only when config options are absent
+- ACP session titles use stable `session/set_title` when `sessionCapabilities.title` is advertised; title patches from `session_info_update` are mirrored in both protocol generations, and `/session title` returns the provider-normalized title
+- ACP session option queries use the read-only stable `session/options` method only when `sessionCapabilities.options` is advertised; `/session options` reports the neutral modes/config-options snapshot without creating or resuming a session
 - Fork capability descriptors also expose Matrix orchestration truth: `active_parent_safe`, `requires_idle_parent`, `artifact_turn`, `async_supported`, `blocking`, `artifact_streaming`, and `live_intervention_suitable`
 - ACP `session/fork` is wired only as a Draft capability-gated operation; Matrix returns typed unsupported results unless the provider advertises it
 - A2A remote tasks are enumerated through paginated `ListTasks`, imported through `GetTask`, subscribed through `SubscribeToTask`, and canceled through `CancelTask`; A2A defines no task-delete RPC
 - channel users do not select ACP or A2A explicitly; Matrix resolves the provider from SSOT and the active session
 
-As of 2026-07-22, the current Zed ACP source of truth is the official
-`agentclientprotocol.com` protocol docs plus the `agentclientprotocol` schema
-release `Schema v1.20.0`.
+As of 2026-12-24, the current ACP source of truth is the official
+`agentclientprotocol.com` protocol docs plus schema releases
+`schema-v1.39.1` (stable v1) and `schema-v2.0.0-beta.9` (v2 preview).
 `session/list`, `session_info_update`, `session/resume`, `session/close`,
-`session/delete`, `logout`, and `session/set_config_option` are stable
-lifecycle/configuration operations with capability checks where applicable.
+`session/delete`, `session/options`, `session/set_title`, `logout`, and
+`session/set_config_option` are stable lifecycle/configuration operations with
+capability checks where applicable; `configOptions` on setup requests is
+typed at the wire boundary.
 Matrix iterates `session/list` pagination through `nextCursor` and can propagate
 configured MCP servers into ACP session setup/resume/fork calls.
 ACP prompt projection supports additional content blocks supplied by channel or
@@ -399,13 +405,11 @@ events while raw ACP payloads stay in protocol metadata.
 ACP message chunks preserve optional stable `messageId` values. Structured
 provider phase metadata separates Codex commentary from final-answer chunks;
 Matrix never infers finality from message text.
-`session/fork`, `additionalDirectories`, provider configuration,
-NES/document events, elicitation, `session/set_model`, `usage_update`, and
-generic `$/cancel_request` remain RFD/unstable/draft surfaces unless the
-official docs move them to completed/stable. Matrix records this lifecycle
-state instead of collapsing it into booleans; `additionalDirectories` is
-currently propagated only when the agent advertises
-`sessionCapabilities.additionalDirectories`.
+`session/fork`, provider configuration, NES/document events, and
+`session/set_model` remain draft surfaces; session rewind, quota, and token
+usage remain unstable and are not adopted. Matrix records lifecycle state
+instead of collapsing it into booleans; `additionalDirectories` is propagated
+only when the agent advertises `sessionCapabilities.additionalDirectories`.
 Unknown ACP agent-to-client methods are not treated as success. Matrix returns
 JSON-RPC `-32601 Method not found` unless an explicit extension handler has
 been registered for that method.
@@ -456,7 +460,7 @@ nor parent process proof exists, Matrix fails closed with
 `failure_code=run_related_session_retained` instead of returning ambiguous
 retained cleanup.
 
-Channels and HTTP can request `action=capabilities`, `action=fork`, `action=fork_status`, and `action=reconcile` through the same session-action contract. HTTP uses `/v1/session-actions`; text channels use `/session capabilities`, `/session fork`, `/session fork-status`, and `/session reconcile`. `reconcile` closes cached provider clients that no longer have a Matrix vault session reference.
+Channels and HTTP can request `action=title`, `action=options`, `action=capabilities`, `action=fork`, `action=fork_status`, and `action=reconcile` through the same session-action contract. HTTP uses `/v1/session-actions`; text channels use `/session title`, `/session options`, `/session capabilities`, `/session fork`, `/session fork-status`, and `/session reconcile`. `reconcile` closes cached provider clients that no longer have a Matrix vault session reference.
 
 Fork is safe for automation when callers set `make_active=false`. Matrix mirrors
 the child, keeps or restores the parent as active, and returns
@@ -503,7 +507,7 @@ does not collapse the path into HTTP `500`.
 
 The A2A ingress is implemented with the official Go SDK:
 
-- module: `github.com/a2aproject/a2a-go/v2` at `v2.3.1`, which exposes A2A
+- module: `github.com/a2aproject/a2a-go/v2` at `v2.9.0`, which exposes A2A
   protocol version `1.0`
 
 ## Protocol status

@@ -106,6 +106,11 @@ type mockRouter struct {
 	routeStarted   chan struct{}
 	routeRelease   chan struct{}
 	routeStartOnce sync.Once
+	titleCalls     []string
+	titleErr       error
+	optionsReq     []middleware.SessionOptionsRequest
+	optionsResult  *middleware.SessionOptionsSnapshot
+	optionsErr     error
 }
 
 func (m *mockRouter) Route(_ context.Context, req middleware.RouteRequest) (string, string, []middleware.ToolCall, middleware.ConversationMetadata, error) {

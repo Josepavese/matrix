@@ -79,6 +79,8 @@ func (c *acpConversationClient) protocolOperations(v2 bool, capability acpCapabi
 		"session/load":               capability("session/load", acpGenerationSupported(v2, c.sessionCapabilities.Load), "ACP v1 loadSession"),
 		"session/resume":             capability("session/resume", c.sessionCapabilities.Resume, "ACP v1 session.resume"),
 		"session/list":               capability("session/list", c.sessionCapabilities.List, "ACP v1 session.list"),
+		"session/options":            capability("session/options", c.sessionCapabilities.Options, "ACP v1 session.options"),
+		"session/set_title":          capability("session/set_title", c.sessionCapabilities.Title, "ACP v1 session.title"),
 		"session/delete":             capability("session/delete", c.sessionCapabilities.Delete, "ACP v1 session.delete"),
 		"session/close":              capability("session/close", c.sessionCapabilities.Close, "ACP v1 session.close"),
 		"session/prompt":             capability("session/prompt", true, "ACP v1 baseline"),

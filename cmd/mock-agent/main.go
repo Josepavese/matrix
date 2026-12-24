@@ -78,32 +78,6 @@ func dispatch(req jsonRPCRequest, scanner *bufio.Scanner, peer *acpV2Peer) (json
 	return handleRequest(req, scanner)
 }
 
-func handleRequest(req jsonRPCRequest, scanner *bufio.Scanner) (jsonRPCResponse, bool) {
-	resp := jsonRPCResponse{JSONRPC: "2.0", ID: req.ID}
-	switch req.Method {
-	case "initialize":
-		resp.Result = json.RawMessage(`{"protocolVersion": 1, "agentCapabilities": {"auth": {"status": {}}, "loadSession": true, "sessionCapabilities": {"list": true, "resume": true, "close": true, "delete": true}}}`)
-	case "auth/status":
-		resp.Result = json.RawMessage(`{"state": "authenticated", "accounts": [{"label": "mock broker", "description": "fixture", "active": true}]}`)
-	case "session/new":
-		recordSessionMounts(req.Params)
-		id := nextSessionID()
-		recordSessionID(id)
-		resp.Result = json.RawMessage(`{"sessionId": ` + strconv.Quote(id) + `}`)
-	case "session/load":
-		return handleSessionLoad(req), true
-	case "session/set_config_option":
-		return handleSetConfigOption(req, false), true
-	case "session/prompt":
-		result, ok := handlePrompt(req, scanner)
-		if !ok {
-			return jsonRPCResponse{}, false
-		}
-		resp.Result = result
-	}
-	return resp, true
-}
-
 // nextSessionID returns the remote session this mock reports for session/new.
 // The default is the fixed id every historical test asserts; a caller that sets
 // MATRIX_MOCK_UNIQUE_SESSIONS gets one id per session, which is what a real peer

@@ -1,6 +1,6 @@
 # ACP Go SDK Evaluation
 
-Last verified: 2026-07-19.
+Last verified: 2026-12-24.
 
 ## Decision
 
@@ -11,10 +11,11 @@ fallback.
 
 ## Current inputs
 
-- Official ACP stable schema: `schema-v1.19.0`.
+- Official ACP stable schema: `schema-v1.39.1`; v2 preview schema:
+  `schema-v2.0.0-beta.9`.
 - Maintained Matrix coverage SSOT: [`protocol_coverage.md`](protocol_coverage.md).
 - Community candidate: `github.com/coder/acp-go-sdk`; the latest published Go
-  module observed with `go list -m -versions` is `v0.13.5`.
+  module observed with the Go module proxy is `v0.20.0` (2026-11-18).
 - Official SDK and protocol references:
   - https://agentclientprotocol.com/protocol/overview
   - https://agentclientprotocol.com/protocol/v1/initialization

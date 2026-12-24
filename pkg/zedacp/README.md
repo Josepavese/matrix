@@ -11,7 +11,8 @@ The package currently exposes:
 - stdio, websocket, and unix transports
 - request-handler and session-observer interfaces
 - session lifecycle methods including `session/list`, `session/load`, stable `session/resume`, stable `session/close`, `session/cancel`, explicit draft `session/fork`, and stable `session/delete`
-- stable session configuration through `configOptions`, `config_option_update`, and `session/set_config_option`
+- stable session configuration through `configOptions`, initial setup `configOptions`, `config_option_update`, `session/set_config_option`, and read-only `session/options`
+- stable session titles through `sessionCapabilities.title`, `session/set_title`, `session/list`, and `session_info_update` in both generations
 - stable `$/cancel_request`, stable `logout`, and typed non-default draft surfaces for model/provider experiments
 - stable lifecycle `additionalDirectories` plus explicitly retained draft response metadata used for protocol audits
 
@@ -65,6 +66,11 @@ Key exported pieces:
 - `ConfigOption`
 - `SetSessionConfigOptionRequest`
 - `SetSessionConfigOptionResponse`
+- `InitialSessionConfigOption`
+- `SessionOptionsRequest`
+- `SessionOptionsResponse`
+- `SetSessionTitleRequest`
+- `SetSessionTitleResponse`
 - `SetSessionModelRequest`
 - `SetSessionModelResponse`
 - `ListProvidersRequest`
@@ -93,11 +99,14 @@ Near-term goals:
 
 ## Protocol Notes
 
-- Reviewed against the official ACP docs and stable release `schema-v1.20.0` on 2026-07-22.
+- Reviewed against the official ACP docs, stable release `schema-v1.39.1`, and v2 preview `schema-v2.0.0-beta.9` on 2026-12-24.
 - `session/list`, `session/load`, stable `session/resume`, stable `session/close`, and stable `session/delete` are first-class and used by Matrix for protocol-transparent session lifecycle actions.
 - `session/cancel` is emitted as an ACP notification, matching current Zed ACP semantics
 - `session/close` is implemented as an optional stable method; callers should gate it on advertised `sessionCapabilities.close`
-- `session_info_update` is accepted and surfaced so Matrix can mirror remote session metadata in the vault
+- `session_info_update` is accepted and surfaced in both generations so Matrix can mirror remote session metadata in the vault
+- `session/set_title` is an optional stable method; callers gate it on `sessionCapabilities.title` and mirror the provider-normalized title
+- `session/options` is an optional stable read-only snapshot; callers gate it on `sessionCapabilities.options` and it never creates or resumes a session
+- setup requests carry optional `configOptions` entries (`InitialSessionConfigOption`) with client-side validation of required/unique ids and boolean value shapes
 - `session/resume` is implemented as an optional stable method; Matrix prefers it when advertised and falls back to `session/load`
 - `session/set_config_option` is implemented as a stable request and decodes the complete returned `configOptions` state; Matrix uses stable modes only when config options are absent
 - `session/fork` is implemented as an optional draft method; callers should gate it on advertised `sessionCapabilities.fork`
@@ -106,7 +115,7 @@ Near-term goals:
 - `authenticate` always uses the stable request shape (`methodId` only); retired credential payloads are not representable by the API
 - `ExtRequest` and `ExtNotification` expose ACP extension methods without coupling Matrix to one vendor extension; unknown incoming methods should return JSON-RPC `-32601` unless an extension handler is explicitly installed
 - ACP has no official `side` or `session/side` primitive; Matrix `sidecar` context must be projected through ordinary prompt/meta channels, provider-specific live extensions, or true `session/fork`
-- stable `$/cancel_request` and `logout` are typed; provider configuration and `session/set_model` remain non-default draft product surfaces. NES/document events, elicitation, and full `usage_update` control remain tracked gaps
+- stable `$/cancel_request` and `logout` are typed; provider configuration and `session/set_model` remain non-default draft product surfaces. NES/document events remain tracked gaps; unstable session rewind, quota and token-usage surfaces are not adopted
 - ACP tool updates surface official `kind`, `status`, `toolCallId`, `rawInput`, `rawOutput`, `locations`, and `content` variants (`content`, `diff`, `terminal`) so higher layers can build structural tool traces without string parsing
 - ACP `plan`, `agent_thought_chunk`, `available_commands_update`, `current_mode_update`, `config_option_update`, `session_info_update`, and `usage_update` are decoded into typed update fields while preserving raw protocol metadata for audit
 - ACP message chunks preserve optional stable `messageId`, exact content boundaries, content blocks, and namespaced `_meta` used by higher layers for structured message-phase projection

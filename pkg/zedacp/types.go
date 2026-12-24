@@ -31,6 +31,8 @@ type ClientAPI interface {
 	ResumeSession(ctx context.Context, req ResumeSessionRequest) (*ResumeSessionResponse, error)
 	ListSessions(ctx context.Context) (*ListSessionsResponse, error)
 	ListSessionsWithRequest(ctx context.Context, req ListSessionsRequest) (*ListSessionsResponse, error)
+	SessionOptions(ctx context.Context, req SessionOptionsRequest) (*SessionOptionsResponse, error)
+	SetSessionTitle(ctx context.Context, req SetSessionTitleRequest) (*SetSessionTitleResponse, error)
 	CancelSession(ctx context.Context, sessionID string) error
 	CancelRequest(ctx context.Context, req CancelRequestNotification) error
 	CloseSession(ctx context.Context, sessionID string) error
@@ -234,12 +236,13 @@ func (r *NewSessionResponse) UnmarshalJSON(data []byte) error {
 }
 
 type LoadSessionRequest struct {
-	SessionID             string                 `json:"sessionId"`
-	Cwd                   string                 `json:"cwd"`
-	AdditionalDirectories []string               `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServerConfig      `json:"mcpServers"`
-	SystemPrompt          *SystemPrompt          `json:"systemPrompt,omitempty"`
-	Meta                  map[string]interface{} `json:"_meta,omitempty"`
+	SessionID             string                       `json:"sessionId"`
+	Cwd                   string                       `json:"cwd"`
+	AdditionalDirectories []string                     `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServerConfig            `json:"mcpServers"`
+	SystemPrompt          *SystemPrompt                `json:"systemPrompt,omitempty"`
+	ConfigOptions         []InitialSessionConfigOption `json:"configOptions,omitempty"`
+	Meta                  map[string]interface{}       `json:"_meta,omitempty"`
 }
 
 func (r LoadSessionRequest) MarshalJSON() ([]byte, error) {
@@ -256,12 +259,13 @@ type LoadSessionResponse struct {
 }
 
 type ResumeSessionRequest struct {
-	SessionID             string                 `json:"sessionId"`
-	Cwd                   string                 `json:"cwd"`
-	AdditionalDirectories []string               `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServerConfig      `json:"mcpServers"`
-	SystemPrompt          *SystemPrompt          `json:"systemPrompt,omitempty"`
-	Meta                  map[string]interface{} `json:"_meta,omitempty"`
+	SessionID             string                       `json:"sessionId"`
+	Cwd                   string                       `json:"cwd"`
+	AdditionalDirectories []string                     `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServerConfig            `json:"mcpServers"`
+	SystemPrompt          *SystemPrompt                `json:"systemPrompt,omitempty"`
+	ConfigOptions         []InitialSessionConfigOption `json:"configOptions,omitempty"`
+	Meta                  map[string]interface{}       `json:"_meta,omitempty"`
 }
 
 func (r ResumeSessionRequest) MarshalJSON() ([]byte, error) {
@@ -278,11 +282,12 @@ type ResumeSessionResponse struct {
 }
 
 type ForkSessionRequest struct {
-	SessionID             string                 `json:"sessionId"`
-	Cwd                   string                 `json:"cwd"`
-	AdditionalDirectories []string               `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServerConfig      `json:"mcpServers"`
-	Meta                  map[string]interface{} `json:"_meta,omitempty"`
+	SessionID             string                       `json:"sessionId"`
+	Cwd                   string                       `json:"cwd"`
+	AdditionalDirectories []string                     `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServerConfig            `json:"mcpServers"`
+	ConfigOptions         []InitialSessionConfigOption `json:"configOptions,omitempty"`
+	Meta                  map[string]interface{}       `json:"_meta,omitempty"`
 }
 
 func (r ForkSessionRequest) MarshalJSON() ([]byte, error) {

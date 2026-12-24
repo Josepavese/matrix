@@ -1,6 +1,6 @@
 # ACP and A2A Protocol Coverage
 
-Matrix implementation rechecked: 2026-12-08. Upstream snapshot: 2026-12-08.
+Matrix implementation rechecked: 2026-12-24. Upstream snapshot: 2026-12-24.
 
 This document is the Matrix source of truth for protocol feature coverage. The
 runtime capability report is the live source of truth for a specific configured
@@ -10,20 +10,26 @@ apply to every adapter.
 
 ## Upstream snapshot
 
-- ACP stable wire protocol `1`, JSON schema `schema-v1.36.1` (2026-12-07).
-  Rust crate `v1.23.1` has its own artifact version. The delta against
-  `schema-v1.35.0` is exactly the stabilization of authentication status:
-  the `auth/status` method, the `auth/status_update` notification and the
-  agent `auth.status` capability, in both generations with the same wire
-  shape. The `speed` session config-option category also moved from preview
-  to the default schema; Matrix passes categories through unchanged.
-- ACP v2 Preview schema `schema-v2.0.0-beta.5` (2026-12-07). Matrix negotiates
-  its supported v2 surface with conforming peers and reports it as `draft`.
-  Preview prompt idempotency, tool/terminal cancellation, and full replay
-  reconstruction remain outside the supported Matrix contract. The unstable
-  `quota/status` method and `quota/status_update` notification
-  (`unstable_quota`) are not adopted; the protocol preview is still a beta, so
-  no unstable feature joins the supported contract before it stabilizes.
+- ACP stable wire protocol `1`, JSON schema `schema-v1.39.1` (2026-12-22).
+  Rust crate `v1.26.1` has its own artifact version. The cumulative delta
+  against `schema-v1.36.1` stabilizes session titles (`schema-v1.37.0`), the
+  session option query (`schema-v1.39.0`), and the `configOptions` array on
+  `session/new`, `session/load`, `session/resume` and `session/fork`; it also
+  makes `session_info_update` available in version 1. Matrix adopts these
+  surfaces behind the advertised `sessionCapabilities.options` and `.title`
+  markers. The wire package carries and validates initial `configOptions`
+  entries on setup requests; Matrix has no neutral pre-session option input
+  yet, so it continues to configure sessions through `session/set_config_option`.
+  `schema-v1.39.1` contains documentation clarifications only.
+  Unstable rewind, quota and token-usage surfaces remain unadopted.
+- ACP v2 Preview schema `schema-v2.0.0-beta.9` (2026-12-22). Matrix negotiates
+  its supported v2 surface with conforming peers and reports every v2
+  operation as `draft`, including the now-stable session titles/options
+  additions. Preview prompt idempotency, tool/terminal cancellation, and full
+  replay reconstruction remain outside the supported Matrix contract. The
+  unstable rewind, `quota/status`/`quota/status_update` and token-usage
+  surfaces are not adopted; the protocol preview is still a beta, so no
+  unstable feature joins the supported contract before it stabilizes.
 - A2A specification `v1.0.1`, release commit
   `3303592588e388e62e0f69f701af531d2f4e3991` (2026-05-28). The `v1.1.0-rc` tag
   (`78e1d6a1f7f118c8e9bc830b04a8579c1119cb78`) is a release candidate. Matrix
@@ -41,8 +47,8 @@ Authoritative sources:
 - https://agentclientprotocol.com/protocol/v1/transports
 - https://a2a-protocol.org/latest/specification/
 - https://github.com/a2aproject/A2A/releases/tag/v1.0.1
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.36.1
-- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.5
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v1.39.1
+- https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.9
 - https://github.com/a2aproject/a2a-go/releases/tag/v2.9.0
 
 ## ACP v2 implementation evidence
@@ -117,12 +123,13 @@ method existing in the SDK never causes Matrix to advertise provider support.
 
 | Direction | Stable surface | Matrix coverage |
 | --- | --- | --- |
-| Client to agent | `initialize`, `authenticate`, `session/new`, `session/load`, `session/set_mode`, `session/set_config_option`, `session/prompt`, `session/cancel`, `session/list`, `session/delete`, `session/resume`, `session/close`, `logout` | Complete; optional methods are gated by the initialization response |
-| Agent to client | `session/request_permission`, `session/update`, `elicitation/create`, `fs/read_text_file`, `fs/write_text_file`, `terminal/create`, `terminal/output`, `terminal/release`, `terminal/wait_for_exit`, `terminal/kill` | Complete; filesystem and terminal support are advertised only when the host backend exists; elicitation is advertised only when a frontend port is wired |
+| Client to agent | `initialize`, `authenticate`, `session/new`, `session/load`, `session/set_mode`, `session/set_config_option`, `session/options`, `session/set_title`, `session/prompt`, `session/cancel`, `session/list`, `session/delete`, `session/resume`, `session/close`, `logout` | Complete; optional methods are gated by the initialization response (`sessionCapabilities.options`/`.title` for the new stable surfaces); the v2 report labels these operations `draft` |
+| Agent to client | `session/request_permission`, `session/update` (including `session_info_update` in both generations), `elicitation/create`, `fs/read_text_file`, `fs/write_text_file`, `terminal/create`, `terminal/output`, `terminal/release`, `terminal/wait_for_exit`, `terminal/kill` | Complete; filesystem and terminal support are advertised only when the host backend exists; elicitation is advertised only when a frontend port is wired; session title patches from `session_info_update` are mirrored in v1 and v2 |
 | Protocol | `$/cancel_request` | Typed and available; prompt cancellation continues to use the semantic `session/cancel` operation |
 | Content | text, resource link, image, audio, embedded resource | Complete; baseline text/resource-link always allowed, optional blocks rejected unless advertised |
 | MCP session configuration | stdio, HTTP, SSE | Complete; HTTP/SSE are rejected unless the agent advertises the matching MCP capability |
-| Session configuration | select groups and boolean options | Matrix advertises stable boolean support and requires a JSON boolean for typed boolean setters |
+| Session configuration | select groups and boolean options; read-only `session/options` snapshot; initial `configOptions` on setup | Matrix advertises stable boolean support and requires a JSON boolean for typed boolean setters; it queries `session/options` only when advertised, exposes the neutral `options` action, and validates initial config options (required/unique ids, boolean JSON types) before the wire. Initial setup entries are typed in the SDK but not yet emitted by the neutral runtime |
+| Session titles | `session/set_title`, titles in `session/list`, `session_info_update` | Complete when `sessionCapabilities.title` is advertised; Matrix stores the provider-normalized title in the local mirror and exposes `/session title` / HTTP `action=title`; title notifications are applied in both generations regardless of list support |
 | Plans | `plan`, capability-gated `plan_update` and `plan_removed` | Matrix projects v1 checklists. Identified and Markdown plans require the upstream `plan` capability, which Matrix does not advertise on v1. |
 | Subagents | Agent-owned child sessions and delegated tool calls | Matrix receives the parent session. Child session exposure remains disabled until ownership, routing and presentation cover descendants. |
 | Client system prompt | `systemPrompt` on `session/new`, `session/load`, `session/resume` | Complete; configured per agent, sent only when the agent advertises `sessionCapabilities.systemPrompt`; append is the default and `override` requires the separately advertised mode. A configured prompt the agent cannot accept fails closed before the session request instead of silently using the agent's defaults; no configured prompt means no field on the wire |

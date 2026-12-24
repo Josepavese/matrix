@@ -57,6 +57,16 @@ func (m *Manager) handleCoreSessionCommand(req sessionCommandRequest) (middlewar
 	case "name":
 		result, err := m.handleSessionNameTyped(req.channelID, req.lang, req.args)
 		return result, true, err
+	case "title":
+		result, err := m.handleSessionTitleTyped(req.ctx, middleware.SessionActionRequest{
+			ChannelID: req.channelID, Action: "title", Target: req.args,
+		}, req.lang)
+		return result, true, err
+	case "options":
+		result, err := m.handleSessionOptionsTyped(req.ctx, middleware.SessionActionRequest{
+			ChannelID: req.channelID, Action: "options", Target: req.args,
+		}, req.lang)
+		return result, true, err
 	case "new":
 		result, err := m.handleSessionNewTyped(newSessionRequest{ChannelID: req.channelID, Lang: req.lang, AgentID: agentFromSessionParts(req.parts, m.defaultAgent)})
 		return result, true, err

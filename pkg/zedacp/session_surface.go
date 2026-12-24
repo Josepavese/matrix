@@ -20,6 +20,9 @@ type SessionSurface struct {
 	// separately advertised replacement mode; append is implied by
 	// SystemPrompt itself.
 	SystemPrompt, SystemPromptOverride bool
+	// Options and Title are the stable session-configuration query and session
+	// title surfaces. Both are optional markers in either generation.
+	Options, Title bool
 }
 
 // SessionSurface resolves what the initialize response advertised, reading the
@@ -37,7 +40,8 @@ func (r *InitializeResponse) SessionSurface() SessionSurface {
 		return SessionSurface{Advertised: baseline, List: baseline, Resume: baseline, Close: baseline,
 			Delete: sessionMarker(session, "delete"), Fork: sessionMarker(session, "fork"),
 			AdditionalDirectories: sessionMarker(session, "additionalDirectories"),
-			SystemPrompt:          systemPrompt, SystemPromptOverride: override}
+			SystemPrompt:          systemPrompt, SystemPromptOverride: override,
+			Options: sessionMarker(session, "options"), Title: sessionMarker(session, "title")}
 	}
 	caps, _ := r.Capabilities["sessionCapabilities"].(map[string]interface{})
 	load, _ := r.Capabilities["loadSession"].(bool)
@@ -45,7 +49,8 @@ func (r *InitializeResponse) SessionSurface() SessionSurface {
 	return SessionSurface{Advertised: true, Load: load,
 		List: sessionMarker(caps, "list"), Resume: sessionMarker(caps, "resume"), Close: sessionMarker(caps, "close"),
 		Delete: sessionMarker(caps, "delete"), Fork: sessionMarker(caps, "fork"), AdditionalDirectories: sessionMarker(caps, "additionalDirectories"),
-		SystemPrompt: systemPrompt, SystemPromptOverride: override}
+		SystemPrompt: systemPrompt, SystemPromptOverride: override,
+		Options: sessionMarker(caps, "options"), Title: sessionMarker(caps, "title")}
 }
 
 // sessionSystemPrompt reads the stable system-prompt capability: the presence of

@@ -211,6 +211,12 @@ func (m *Manager) HandleIntent(ctx context.Context, channelID, intent, target st
 func (m *Manager) HandleSessionActionTyped(ctx context.Context, req middleware.SessionActionRequest) (middleware.SessionActionResult, error) {
 	lang := m.wizard.GetLanguage(req.ChannelID)
 	action := strings.ToLower(strings.TrimSpace(req.Action))
+	if action == "title" {
+		return m.handleSessionTitleTyped(ctx, req, lang)
+	}
+	if action == "options" {
+		return m.handleSessionOptionsTyped(ctx, req, lang)
+	}
 	result, handled, err := m.handleSessionCoreAction(ctx, req, lang, action)
 	if handled || err != nil {
 		return result, err

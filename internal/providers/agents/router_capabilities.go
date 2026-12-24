@@ -78,6 +78,8 @@ func capabilityDetailsFromBooleans(caps middleware.ConversationSessionCapabiliti
 		"resume":                 caps.Resume,
 		"fork":                   caps.Fork,
 		"additional_directories": caps.AdditionalDirectories,
+		"options":                caps.Options,
+		"title":                  caps.Title,
 	}
 	out := make(map[string]middleware.CapabilityDescriptor, len(values))
 	for name, supported := range values {

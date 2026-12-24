@@ -42,8 +42,15 @@ type (
 	acpSessionInfo                      = zedacp.SessionInfo
 	acpSetConfigOptionRequest           = zedacp.SetSessionConfigOptionRequest
 	acpSetConfigOptionResponse          = zedacp.SetSessionConfigOptionResponse
+	acpInitialSessionConfigOption       = zedacp.InitialSessionConfigOption
+	acpSessionOptionsRequest            = zedacp.SessionOptionsRequest
+	acpSessionOptionsResponse           = zedacp.SessionOptionsResponse
+	acpSetSessionTitleRequest           = zedacp.SetSessionTitleRequest
+	acpSetSessionTitleResponse          = zedacp.SetSessionTitleResponse
 	acpSessionModeState                 = zedacp.SessionModeState
+	acpSessionMode                      = zedacp.SessionMode
 	acpConfigOption                     = zedacp.ConfigOption
+	acpConfigOptionValue                = zedacp.ConfigOptionValue
 	acpMcpServerConfig                  = zedacp.McpServerConfig
 	zedacpEnvVar                        = zedacp.EnvVar
 	zedacpHeader                        = zedacp.Header
@@ -72,6 +79,8 @@ type acpClient interface {
 	ResumeSession(ctx context.Context, req acpResumeSessionRequest) (*acpResumeSessionResponse, error)
 	ListSessions(ctx context.Context) (*acpListSessionsResponse, error)
 	ListSessionsWithRequest(ctx context.Context, req acpListSessionsRequest) (*acpListSessionsResponse, error)
+	SessionOptions(ctx context.Context, req acpSessionOptionsRequest) (*acpSessionOptionsResponse, error)
+	SetSessionTitle(ctx context.Context, req acpSetSessionTitleRequest) (*acpSetSessionTitleResponse, error)
 	CancelSession(ctx context.Context, sessionID string) error
 	CloseSession(ctx context.Context, sessionID string) error
 	DeleteSession(ctx context.Context, sessionID string) error

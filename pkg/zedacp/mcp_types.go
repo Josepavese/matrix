@@ -6,13 +6,14 @@ import (
 )
 
 type NewSessionRequest struct {
-	ClientTitle           string                 `json:"clientTitle,omitempty"`
-	Cwd                   string                 `json:"cwd"`
-	AdditionalDirectories []string               `json:"additionalDirectories,omitempty"`
-	McpServers            []McpServerConfig      `json:"mcpServers"`
-	Tools                 []Tool                 `json:"tools,omitempty"`
-	SystemPrompt          *SystemPrompt          `json:"systemPrompt,omitempty"`
-	Meta                  map[string]interface{} `json:"_meta,omitempty"`
+	ClientTitle           string                       `json:"clientTitle,omitempty"`
+	Cwd                   string                       `json:"cwd"`
+	AdditionalDirectories []string                     `json:"additionalDirectories,omitempty"`
+	McpServers            []McpServerConfig            `json:"mcpServers"`
+	Tools                 []Tool                       `json:"tools,omitempty"`
+	SystemPrompt          *SystemPrompt                `json:"systemPrompt,omitempty"`
+	ConfigOptions         []InitialSessionConfigOption `json:"configOptions,omitempty"`
+	Meta                  map[string]interface{}       `json:"_meta,omitempty"`
 }
 
 func (r NewSessionRequest) MarshalJSON() ([]byte, error) {
