@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -81,6 +82,9 @@ func (r capabilityEndpointResolver) GetAgentEndpoint(string) (middleware.Protoco
 // TestSandboxLaunchRefusalIsTyped keeps the non-overlap guard and checks that
 // the launch failure is a provider preflight diagnostic, not an untyped error.
 func TestSandboxLaunchRefusalIsTyped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake engine is a POSIX shell script")
+	}
 	home := t.TempDir()
 	state := filepath.Join(home, "sandbox-state")
 	if err := os.MkdirAll(state, 0o700); err != nil {
