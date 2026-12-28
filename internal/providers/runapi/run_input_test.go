@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Josepavese/matrix/internal/logic/providerfailure"
 	"github.com/Josepavese/matrix/internal/middleware"
 	runresponse "github.com/Josepavese/matrix/internal/providers/runapi/response"
 	"github.com/Josepavese/matrix/internal/providers/runpayload"
@@ -25,6 +26,7 @@ type richInputRouter struct {
 	imageSupported  bool
 	capabilityErr   error
 	capabilityCalls int
+	capabilityReq   middleware.SessionActionRequest
 }
 
 func (r *richInputRouter) AgentCapabilities(context.Context, string) (middleware.ProviderCapabilityReport, error) {
@@ -34,6 +36,7 @@ func (r *richInputRouter) AgentCapabilities(context.Context, string) (middleware
 
 func (r *richInputRouter) HandleSessionActionTyped(ctx context.Context, req middleware.SessionActionRequest) (middleware.SessionActionResult, error) {
 	if req.Action == "capabilities" {
+		r.capabilityReq = req
 		report, err := r.AgentCapabilities(ctx, req.AgentID)
 		return middleware.SessionActionResult{Capabilities: &report}, err
 	}
@@ -136,6 +139,46 @@ func TestRichRunRejectsMissingCapabilityBeforeDispatch(t *testing.T) {
 				t.Fatal(w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+func TestRichRunPreservesTypedProviderLaunchDiagnostic(t *testing.T) {
+	router := &richInputRouter{capabilityErr: &providerfailure.Failure{
+		Code: providerfailure.PreflightFailed, Message: "agent provider preflight failed",
+		AgentID: "agent", Phase: "launch",
+		Diagnostics: map[string]string{"provider_error": "sandbox state and workspace must be separate directories"},
+	}}
+	body := imageInputBody(t, color.RGBA{R: 255, A: 255})
+	w := submitRich(NewServer(router), body, "")
+	if w.Code != http.StatusBadGateway {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var result struct {
+		Code    string            `json:"code"`
+		Details map[string]string `json:"details"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Code != providerfailure.PreflightFailed ||
+		!strings.Contains(result.Details["provider_error"], "sandbox state and workspace must be separate directories") {
+		t.Fatalf("typed launch diagnostic lost: %+v", result)
+	}
+}
+
+func TestImageAdmissionUsesResolvedWorkspace(t *testing.T) {
+	router := &richInputRouter{imageSupported: true}
+	server := NewServer(router)
+	workspace := t.TempDir()
+	err := server.admitRunContent(context.Background(), runRequest{
+		WorkspaceID: "ws-admitted", WorkspacePath: workspace,
+		Input: runpayload.Input{Content: []middleware.Content{{Type: runpayload.ContentImage}}},
+	}, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if router.capabilityReq.WorkspacePath != workspace || router.capabilityReq.WorkspaceID != "ws-admitted" {
+		t.Fatalf("capability probe lost run workspace: %+v", router.capabilityReq)
 	}
 }
 

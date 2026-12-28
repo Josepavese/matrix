@@ -13,7 +13,7 @@ func (m *Manager) forkUnsupportedByCapabilities(ctx context.Context, meta Sessio
 	if !ok {
 		return nil
 	}
-	report, err := reporter.AgentCapabilities(ctx, meta.AgentID)
+	report, err := m.agentCapabilities(ctx, reporter, meta.AgentID, meta.WorkspacePath)
 	if err != nil {
 		return nil
 	}

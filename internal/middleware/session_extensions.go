@@ -51,3 +51,12 @@ type AgentSessionTitler interface {
 type AgentSessionOptionReader interface {
 	AgentSessionOptions(ctx context.Context, agentID, workspacePath string, req SessionOptionsRequest) (*SessionOptionsSnapshot, error)
 }
+
+// AgentWorkspaceCapabilityReporter extends capability reporting with the
+// workspace admitted for execution. A cold capability probe uses it instead of
+// the daemon's default cwd, so a sandboxed provider is not launched with its
+// state directory and workspace overlapping.
+type AgentWorkspaceCapabilityReporter interface {
+	AgentCapabilityReporter
+	AgentCapabilitiesForWorkspace(ctx context.Context, agentID, workspacePath string) (ProviderCapabilityReport, error)
+}

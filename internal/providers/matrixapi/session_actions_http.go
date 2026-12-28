@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
+	"github.com/Josepavese/matrix/internal/logic/providerfailure"
 	"github.com/Josepavese/matrix/internal/logic/runconfig"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
@@ -71,11 +73,28 @@ func decodeSessionActionRequest(w http.ResponseWriter, r *http.Request) (middlew
 func writeSessionActionFailure(w http.ResponseWriter, req middleware.SessionActionRequest, err error) {
 	slog.Error("matrix session action failed", "error", err, "action", req.Action)
 	var coded interface{ SessionActionCode() string }
-	if req.Action != "import" || !errors.As(err, &coded) {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+	if req.Action == "import" && errors.As(err, &coded) {
+		writeSessionActionResult(w, middleware.SessionActionResult{Action: "import", Error: &middleware.SessionActionError{Code: coded.SessionActionCode(), Message: err.Error(), Target: req.Target}})
 		return
 	}
-	writeSessionActionResult(w, middleware.SessionActionResult{Action: "import", Error: &middleware.SessionActionError{Code: coded.SessionActionCode(), Message: err.Error(), Target: req.Target}})
+	if failure, ok := providerfailure.As(err); ok {
+		details := providerfailure.Details(failure)
+		if failure.Code != "" {
+			details["failure_code"] = failure.Code
+		}
+		target := strings.TrimSpace(req.AgentID)
+		if target == "" {
+			target = strings.TrimSpace(req.Target)
+		}
+		writeSessionActionResult(w, middleware.SessionActionResult{
+			Action: req.Action,
+			Error: &middleware.SessionActionError{
+				Code: "provider_failure", Message: failure.Message, Target: target, Details: details,
+			},
+		})
+		return
+	}
+	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }
 
 func writeSessionActionResult(w http.ResponseWriter, result middleware.SessionActionResult) {

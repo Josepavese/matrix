@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/Josepavese/matrix/internal/logic/providerfailure"
 	"github.com/Josepavese/matrix/internal/logic/runtrace"
 	"github.com/Josepavese/matrix/internal/middleware"
 	"github.com/Josepavese/matrix/internal/providers/runpayload"
@@ -44,17 +45,26 @@ func (s *Server) prepareRunInput(w http.ResponseWriter, req runRequest) bool {
 func (s *Server) admitRunContent(ctx context.Context, req runRequest, agentID string) error {
 	for _, block := range req.Input.Content {
 		if block.Type == runpayload.ContentImage {
-			return s.admitRunImage(ctx, agentID)
+			return s.admitRunImageInWorkspace(ctx, agentID, req.WorkspaceID, req.WorkspacePath)
 		}
 	}
 	return nil
 }
 
 func (s *Server) admitRunImage(ctx context.Context, agentID string) error {
-	result, err := s.router.HandleSessionActionTyped(ctx, middleware.SessionActionRequest{Action: "capabilities", AgentID: agentID})
+	return s.admitRunImageInWorkspace(ctx, agentID, "", "")
+}
+
+func (s *Server) admitRunImageInWorkspace(ctx context.Context, agentID, workspaceID, workspacePath string) error {
+	result, err := s.router.HandleSessionActionTyped(ctx, middleware.SessionActionRequest{
+		Action: "capabilities", AgentID: agentID, WorkspaceID: workspaceID, WorkspacePath: workspacePath,
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if failure, ok := providerfailure.As(err); ok {
+			return failure
 		}
 		return &inputRefusal{inputCapabilityUnavailable, http.StatusServiceUnavailable, "agent content capability probe failed"}
 	}

@@ -95,6 +95,7 @@ type mockRouter struct {
 	reapErr        error
 	capErr         error
 	capFork        *bool
+	capWorkspace   string
 	forkErr        error
 	forked         []middleware.SessionForkRequest
 	forkChild      middleware.RemoteSessionInfo
@@ -213,6 +214,11 @@ func (m *mockRouter) AgentCapabilities(_ context.Context, agentID string) (middl
 			"fork": {Name: "fork", Supported: forkSupported, Status: "supported", Stability: "draft", Source: "test"},
 		},
 	}, nil
+}
+
+func (m *mockRouter) AgentCapabilitiesForWorkspace(ctx context.Context, agentID, workspacePath string) (middleware.ProviderCapabilityReport, error) {
+	m.capWorkspace = workspacePath
+	return m.AgentCapabilities(ctx, agentID)
 }
 
 func (m *mockRouter) MaterializeAgentSession(_ context.Context, _ string, req middleware.SessionMaterializeRequest) (middleware.RemoteSessionInfo, middleware.ConversationMetadata, error) {
@@ -1476,6 +1482,22 @@ func TestSessionManager_CapabilitiesUnknownAgentReturnsTypedError(t *testing.T) 
 	}
 	if result.Error.Code != "agent_not_found" || result.Error.Target != "codex-acp" {
 		t.Fatalf("unexpected typed error: %+v", result.Error)
+	}
+}
+
+func TestSessionManager_CapabilitiesUsesRequestWorkspace(t *testing.T) {
+	storage := &mockStorage{data: make(map[string][]byte)}
+	router := &mockRouter{}
+	mgr := NewManager(storage, router, newTestWizard(storage), nil)
+	result, err := mgr.HandleSessionActionTyped(context.Background(), middleware.SessionActionRequest{
+		ChannelID: "capability-ch", Action: "capabilities", Target: "codex-acp",
+		WorkspacePath: "/tmp/admitted-capability-workspace",
+	})
+	if err != nil {
+		t.Fatalf("capabilities: %v", err)
+	}
+	if result.Capabilities == nil || router.capWorkspace != "/tmp/admitted-capability-workspace" {
+		t.Fatalf("capability probe lost admitted workspace: %q", router.capWorkspace)
 	}
 }
 

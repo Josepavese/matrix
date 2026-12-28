@@ -22,7 +22,7 @@ func (m *Manager) handleSessionCapabilitiesTyped(ctx context.Context, req middle
 			Unsupported: true,
 		}, nil
 	}
-	report, err := reporter.AgentCapabilities(ctx, agentID)
+	report, err := m.agentCapabilities(ctx, reporter, agentID, m.capabilityWorkspace(req, agentID))
 	if err != nil {
 		if isAgentNotFound(err) {
 			return agentNotFoundCapabilitiesResult(agentID), nil
@@ -34,6 +34,32 @@ func (m *Manager) handleSessionCapabilitiesTyped(ctx context.Context, req middle
 		Message:      "Provider capabilities loaded.",
 		Capabilities: &report,
 	}, nil
+}
+
+func (m *Manager) agentCapabilities(ctx context.Context, reporter middleware.AgentCapabilityReporter, agentID, workspacePath string) (middleware.ProviderCapabilityReport, error) {
+	if scoped, ok := m.router.(middleware.AgentWorkspaceCapabilityReporter); ok {
+		return scoped.AgentCapabilitiesForWorkspace(ctx, agentID, workspacePath)
+	}
+	return reporter.AgentCapabilities(ctx, agentID)
+}
+
+func (m *Manager) capabilityWorkspace(req middleware.SessionActionRequest, agentID string) string {
+	if strings.TrimSpace(req.WorkspacePath) != "" || strings.TrimSpace(req.WorkspaceID) != "" {
+		_, path, err := m.resolveWorkspaceHint(req.WorkspaceID, req.WorkspacePath)
+		if err == nil {
+			return path
+		}
+		return strings.TrimSpace(req.WorkspacePath)
+	}
+	state, err := m.getChannelState(req.ChannelID)
+	if err != nil || strings.TrimSpace(state.ActiveSessionID) == "" {
+		return ""
+	}
+	meta, found, err := m.loadSessionMeta(state.ActiveSessionID)
+	if err != nil || !found || strings.TrimSpace(meta.AgentID) != agentID {
+		return ""
+	}
+	return strings.TrimSpace(meta.WorkspacePath)
 }
 
 func (m *Manager) handleSessionReconcileTyped(ctx context.Context, _ middleware.SessionActionRequest) (middleware.SessionActionResult, error) {

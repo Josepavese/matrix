@@ -8,12 +8,20 @@ import (
 )
 
 func (r *Router) AgentCapabilities(ctx context.Context, agentID string) (middleware.ProviderCapabilityReport, error) {
+	return r.agentCapabilities(ctx, agentID, "")
+}
+
+func (r *Router) AgentCapabilitiesForWorkspace(ctx context.Context, agentID, workspacePath string) (middleware.ProviderCapabilityReport, error) {
+	return r.agentCapabilities(ctx, agentID, workspacePath)
+}
+
+func (r *Router) agentCapabilities(ctx context.Context, agentID, workspacePath string) (middleware.ProviderCapabilityReport, error) {
 	endpoint, err := r.resolver.GetAgentEndpoint(agentID)
 	if err != nil {
 		return middleware.ProviderCapabilityReport{}, err
 	}
 	report := middleware.ProviderCapabilityReport{AgentID: agentID, ProtocolKind: endpoint.Kind}
-	client, err := r.getOrCreateSessionControlClient(ctx, agentID)
+	client, err := r.getOrCreateSessionControlClientForWorkspace(ctx, agentID, workspacePath)
 	if err != nil {
 		return middleware.ProviderCapabilityReport{}, err
 	}

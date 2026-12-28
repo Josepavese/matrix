@@ -13,6 +13,7 @@ import (
 
 	"github.com/Josepavese/matrix/internal/logic/memstore"
 	"github.com/Josepavese/matrix/internal/logic/orchestration"
+	"github.com/Josepavese/matrix/internal/logic/providerfailure"
 	"github.com/Josepavese/matrix/internal/logic/workspace"
 	"github.com/Josepavese/matrix/internal/middleware"
 )
@@ -887,6 +888,31 @@ func TestHandleSessionActions_Success(t *testing.T) {
 	}
 	if resp.Action != "cancel" || resp.Message != "Canceled session: abc" {
 		t.Fatalf("unexpected typed response: %+v", resp)
+	}
+}
+
+func TestHandleSessionActions_ProviderFailureUsesTyped502(t *testing.T) {
+	router := &mockSessionRouter{err: &providerfailure.Failure{
+		Code: providerfailure.PreflightFailed, Message: "agent provider preflight failed",
+		AgentID: "acp", Phase: "launch",
+		Diagnostics: map[string]string{"provider_error": "sandbox state and workspace must be separate directories"},
+	}}
+	_, mux := setupServer(router, "secret-key", "")
+	body, _ := json.Marshal(map[string]string{"channel_id": "ch1", "action": "capabilities", "agent_id": "acp"})
+	req := newJSONRequest(http.MethodPost, SessionActionPathV1, bytes.NewReader(body))
+	req.Header.Set("X-Matrix-Key", "secret-key")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("expected typed 502, got %d: %s", w.Code, w.Body.String())
+	}
+	var resp middleware.SessionActionResult
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Error == nil || resp.Error.Code != "provider_failure" || resp.Error.Details["failure_code"] != providerfailure.PreflightFailed ||
+		!strings.Contains(resp.Error.Details["provider_error"], "separate directories") {
+		t.Fatalf("typed launch diagnostic missing: %+v", resp.Error)
 	}
 }
 

@@ -18,7 +18,7 @@ func (f *acpConversationFactory) NewClient(ctx context.Context, endpoint middlew
 	var err error
 	endpoint, deps, err = prepareSandboxClient(endpoint, deps)
 	if err != nil {
-		return nil, err
+		return nil, classifyProviderFailure(deps.AgentID, endpoint, "launch", err)
 	}
 	deps.ProtocolVersion = endpoint.ProtocolVersion
 	transport, err := createTransport(ctx, transportSpec{
@@ -37,7 +37,7 @@ func (f *acpConversationFactory) NewClient(ctx context.Context, endpoint middlew
 		GuestFileIdentity:   endpoint.GuestFileIdentity,
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyProviderFailure(deps.AgentID, endpoint, "launch", err)
 	}
 	return f.initializeConversation(ctx, endpoint, deps, transport)
 }

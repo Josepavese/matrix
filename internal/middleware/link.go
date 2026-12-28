@@ -208,12 +208,6 @@ type SessionCleanupResult struct {
 	Error                   string                         `json:"error,omitempty"`
 }
 
-type SessionActionError struct {
-	Code    string `json:"code,omitempty"`
-	Message string `json:"message,omitempty"`
-	Target  string `json:"target,omitempty"`
-}
-
 // SessionActionResult is the typed, reusable result for session lifecycle operations.
 type SessionActionResult struct {
 	Action          string                      `json:"action"`
